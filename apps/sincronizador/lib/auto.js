@@ -1,12 +1,14 @@
 'use strict';
 // Aplicacion automatica diaria (hora Argentina):
-//   16:45  runPreNotice: arma el plan con los cambios del reporte, lo guarda
-//          y manda el WhatsApp avisando que se van a aplicar.
+//   16:45  runPreNotice: arma el plan con los cambios del reporte y lo guarda.
+//          El WhatsApp de aviso esta apagado por defecto (deps.notify false);
+//          se prende con SINCRONIZADOR_AVISO_WSP=on.
 //   17:00  runAutoApply: aplica SOLO ese plan, con los mismos controles que
 //          el boton "Aplicar" (recalcula y relee cada variante; lo que cambio
 //          en el medio se omite).
 // Reglas de seguridad:
-//   - Sin aviso enviado no hay aplicacion (el plan queda en "error").
+//   - Con el aviso prendido, si no se pudo mandar no hay aplicacion (el plan
+//     queda en "error").
 //   - Si el automatico esta pausado, o el plan del dia se freno desde la
 //     pantalla, no se aplica nada.
 //   - Si los datos vienen raros (Stock/Tiendanube casi vacios) o hay una
@@ -55,7 +57,7 @@ function sanityProblem(data, plan) {
   return '';
 }
 
-// deps: { today, isPaused, getPlan, savePlan, loadData, reconcile, loadPhone, sendNotice, greeting }
+// deps: { today, isPaused, getPlan, savePlan, loadData, reconcile, notify, loadPhone, sendNotice, greeting }
 async function runPreNotice(deps, turno = 'tarde') {
   const fecha = deps.today();
   if (await deps.isPaused()) return { status: 'pausado', fecha, turno };
@@ -77,6 +79,7 @@ async function runPreNotice(deps, turno = 'tarde') {
   }
 
   await deps.savePlan({ fecha, turno, estado: 'programado', items: plan.items, resumen: plan.resumen, detalle: '' });
+  if (deps.notify === false) return { status: 'programado', fecha, resumen: plan.resumen, aviso: 'desactivado' };
   try {
     const phone = await deps.loadPhone();
     await deps.sendNotice(phone, [deps.greeting(), String(plan.resumen.total), plan.resumen.texto], turno);

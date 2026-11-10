@@ -49,6 +49,19 @@ test('16:45 programa y avisa; sin cambios no avisa', async () => {
   assert.strictEqual(empty.sent.length, 0);
 });
 
+test('con el aviso apagado programa sin mandar WhatsApp y a las 17 aplica', async () => {
+  const s = store();
+  let phoneAsked = false;
+  const out = await runPreNotice({ ...s.base, notify: false, loadPhone: async () => { phoneAsked = true; return 'x'; },
+    loadData: async () => bigData, reconcile: () => ({ lines: [line('1', 'Campera', 5, 3, 'bajar')] }) });
+  assert.strictEqual(out.status, 'programado');
+  assert.strictEqual(s.sent.length, 0);
+  assert.strictEqual(phoneAsked, false);
+  const applied = await runAutoApply({ ...s.base, applyChanges: async (items) => ({ aplicados: items.length, omitidos: 0, errores: 0 }) });
+  assert.strictEqual(applied.status, 'aplicado');
+  assert.strictEqual(applied.aplicados, 1);
+});
+
 test('si el aviso falla, el plan queda en error y a las 17 no se aplica', async () => {
   const s = store();
   await runPreNotice({ ...s.base, sendNotice: async () => { throw new Error('plantilla no aprobada'); },

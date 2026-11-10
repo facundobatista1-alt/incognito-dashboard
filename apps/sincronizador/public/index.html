@@ -894,7 +894,7 @@ function describeTurno(t) {
     out.title = `${t.hora}: en pausa`;
   } else if (!plan) {
     out.title = pending ? `${t.hora}: pendiente` : `${t.hora}: no corrió hoy`;
-    out.sub = pending ? `Te aviso 15 minutos antes qué se va a aplicar.` : '';
+    out.sub = pending ? `15 minutos antes queda armado el plan; lo podés frenar desde acá.` : '';
   } else if (plan.estado === 'programado') {
     out.tone = 'warn';
     out.title = `${t.hora}: se aplican solos ${plan.resumen?.total || 0} cambios`;
@@ -939,13 +939,13 @@ function renderAuto() {
       ? `<span class="confirm">¿Reanudar el automático? <button class="button small primary" data-auto="reanudar-ok">Sí</button><button class="button small ghost" data-auto="cancel">No</button></span>`
       : '<button class="button small primary" data-auto="reanudar">Reanudar automático</button>')
     : (autoConfirm === 'pausar'
-      ? `<span class="confirm">¿Pausar el automático? No se va a avisar ni aplicar nada solo. <button class="button small danger solid" data-auto="pausar-ok">Sí, pausar</button><button class="button small ghost" data-auto="cancel">No</button></span>`
+      ? `<span class="confirm">¿Pausar el automático? No se va a aplicar nada solo. <button class="button small danger solid" data-auto="pausar-ok">Sí, pausar</button><button class="button small ghost" data-auto="cancel">No</button></span>`
       : '<button class="button small ghost" data-auto="pausar">Pausar automático</button>');
   const rows = auto.turnos.map((t) => ({ t, d: describeTurno(t) }));
   const tone = auto.pausado ? 'off' : (rows.some((r) => r.d.tone === 'warn') ? 'warn' : rows.every((r) => r.d.tone === 'ok') ? 'ok' : '');
   const header = auto.pausado
-    ? '<div class="auto-title">Automático en pausa</div><div class="auto-sub">No se avisa ni se aplica nada solo hasta que lo reanudes.</div>'
-    : '<div class="auto-title">Automático: 9:30 y 17:00</div><div class="auto-sub">15 minutos antes de cada horario te aviso por WhatsApp qué se va a aplicar.</div>';
+    ? '<div class="auto-title">Automático en pausa</div><div class="auto-sub">No se aplica nada solo hasta que lo reanudes.</div>'
+    : '<div class="auto-title">Automático: 9:30 y 17:00</div><div class="auto-sub">15 minutos antes de cada horario se arma el plan (sin WhatsApp); lo podés frenar desde acá.</div>';
   box.className = `auto-banner ${tone}`;
   box.innerHTML = `<div class="auto-row"><div>${header}</div><span class="head-actions">${pauseButton}</span></div>` +
     rows.map(({ d }) => `<div class="auto-turno ${d.tone}"><div class="auto-row"><div><div class="auto-title">${d.title}</div>${d.sub ? `<div class="auto-sub">${d.sub}</div>` : ''}</div>

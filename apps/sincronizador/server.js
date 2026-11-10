@@ -318,6 +318,9 @@ function autoDeps() {
     savePlan,
     loadData: loadAll,
     reconcile,
+    // WhatsApp de 15 minutos antes: apagado a pedido del usuario. Se vuelve
+    // a prender con SINCRONIZADOR_AVISO_WSP=on.
+    notify: process.env.SINCRONIZADOR_AVISO_WSP === 'on',
     loadPhone: loadRecipientPhone,
     sendNotice: sendAutoNotice,
     greeting: GREETING_NAME,

@@ -214,7 +214,7 @@ function trackingClient(replies) {
       const req = new EventEmitter();
       req.setTimeout = (ms, handler) => { req.timeoutHandler = handler; };
       req.destroy = (error) => req.emit('error', error);
-      req.write = () => {};
+      req.write = (chunk) => { options.requestBody = String(chunk || ''); };
       req.end = () => queueMicrotask(() => {
         const reply = replies.shift();
         assert.ok(reply, 'Llamada externa inesperada');
@@ -237,6 +237,7 @@ function trackingClient(replies) {
   return {
     fetch: context.module.exports.fetchOrderTracking,
     fetchPack: context.module.exports.packOrder,
+    fetchDispatch: context.module.exports.dispatchOrder,
     calls
   };
 }
@@ -317,6 +318,51 @@ test('Empaquetado TN: no modifica un paquete que ya estaba terminado', async () 
   assert.equal(result.alreadyPacked, true);
   assert.equal(result.updatedCount, 0);
   assert.equal(client.calls.length, 1);
+});
+
+test('Despachado TN: marca todos los paquetes activos y pide notificar al cliente', async () => {
+  const client = trackingClient([
+    { data: [
+      { id: 'ful-1', status: 'UNPACKED', tracking_info: { code: null, url: null } },
+      { id: 'ful-2', status: 'PACKED', tracking_info: { code: 'anterior', url: 'https://anterior' } },
+      { id: 'ful-3', status: 'DISPATCHED' },
+      { id: 'ful-4', status: 'CANCELLED' }
+    ] },
+    { data: { id: 'ful-1', status: 'DISPATCHED' } },
+    { data: { id: 'ful-2', status: 'DISPATCHED' } }
+  ]);
+  const result = await client.fetchDispatch('100', {
+    trackingNumber: '36000123',
+    trackingUrl: 'https://seguimiento/36000123',
+    notifyCustomer: true
+  });
+  assert.equal(result.fulfillmentCount, 3);
+  assert.equal(result.updatedCount, 2);
+  assert.equal(result.alreadyDispatched, false);
+  assert.deepEqual(client.calls.map((call) => call.method), ['GET', 'PATCH', 'PATCH']);
+  const payload = JSON.parse(client.calls[1].requestBody);
+  assert.equal(payload.status, 'DISPATCHED');
+  assert.equal(payload.tracking_info.code, '36000123');
+  assert.equal(payload.tracking_info.url, 'https://seguimiento/36000123');
+  assert.equal(payload.tracking_info.notify_customer, true);
+});
+
+test('Despachado TN: sin seguimiento conserva el existente y no repite un envio terminado', async () => {
+  const existing = trackingClient([
+    { data: [{ id: 'ful-1', status: 'PACKED', tracking_info: { code: 'existente', url: 'https://existente' } }] },
+    { data: { id: 'ful-1', status: 'DISPATCHED' } }
+  ]);
+  await existing.fetchDispatch('100');
+  const payload = JSON.parse(existing.calls[1].requestBody);
+  assert.equal(payload.tracking_info.code, 'existente');
+  assert.equal(payload.tracking_info.url, 'https://existente');
+  assert.equal(payload.tracking_info.notify_customer, true);
+
+  const finished = trackingClient([{ data: [{ id: 'ful-1', status: 'DISPATCHED' }] }]);
+  const result = await finished.fetchDispatch('100');
+  assert.equal(result.alreadyDispatched, true);
+  assert.equal(result.updatedCount, 0);
+  assert.equal(finished.calls.length, 1);
 });
 
 function modalClient(orders, response) {
@@ -813,12 +859,23 @@ test('Contador de estampas guarda el movimiento junto con la marca', () => {
   assert.match(serverSource, /stampCounterEvents: mergeByKey\(/);
 });
 
-test('Pasar a despachado ya no informa el seguimiento a Tienda Nube', () => {
+test('Pasar seleccionados a despachado confirma Tienda Nube antes de mover las tarjetas', () => {
   const source = fs.readFileSync(path.join(__dirname, 'public/app.js'), 'utf8');
-  const single = source.slice(source.indexOf('async function moveOrder('), source.indexOf('async function decrementOrderStock('));
-  const bulk = source.slice(source.indexOf('async function confirmBulkLabelMove('), source.indexOf('function splitStreetAndNumber('));
-  assert.doesNotMatch(single, /notifyTiendanubeFulfillment/);
-  assert.doesNotMatch(bulk, /notifyTiendanubeFulfillment/);
+  const bulk = source.slice(source.indexOf('async function dispatchSelectedOrdersInTiendanube('), source.indexOf('function splitStreetAndNumber('));
+  assert.match(bulk, /api\/tiendanube\/orders\/dispatch/);
+  assert.match(bulk, /await dispatchSelectedOrdersInTiendanube/);
+  assert.match(bulk, /tiendanubeDispatch\.dispatchedIds/);
+  assert.match(bulk, /status: "despachado"/);
+  assert.ok(bulk.indexOf('await dispatchSelectedOrdersInTiendanube') < bulk.indexOf('status: "despachado"'));
+  assert.match(bulk, /saveAppStatePatchNow\(\{ orders: movedOrders, exchanges: movedExchanges \}\)/);
+
+  const serverSource = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const route = serverSource.slice(
+    serverSource.indexOf("app.post('/api/tiendanube/orders/dispatch'"),
+    serverSource.indexOf("app.post('/api/tiendanube/orders/:id/fulfill'")
+  );
+  assert.match(route, /tn\.dispatchOrder/);
+  assert.match(route, /notifyCustomer: true/);
 });
 
 test('Editar un pedido muestra el logo girando hasta confirmar el guardado remoto', () => {

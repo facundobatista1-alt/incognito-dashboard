@@ -5463,6 +5463,52 @@ app.post('/api/tiendanube/orders/pack', async (req, res) => {
   });
 });
 
+app.post('/api/tiendanube/orders/dispatch', async (req, res) => {
+  const sourceOrders = Array.isArray(req.body?.orders) ? req.body.orders : [];
+  const ordersById = new Map();
+  sourceOrders.slice(0, 50).forEach((item) => {
+    const orderId = String(item?.orderId || '').trim();
+    if (!/^\d+$/.test(orderId)) return;
+    ordersById.set(orderId, {
+      orderId,
+      trackingNumber: String(item?.trackingNumber || '').trim(),
+      trackingUrl: String(item?.trackingUrl || '').trim()
+    });
+  });
+  const selectedOrders = [...ordersById.values()];
+  if (!selectedOrders.length) {
+    return res.status(400).json({ success: false, error: 'Selecciona pedidos vinculados con Tienda Nube.' });
+  }
+
+  const results = new Array(selectedOrders.length);
+  let nextIndex = 0;
+  const worker = async () => {
+    while (nextIndex < selectedOrders.length) {
+      const index = nextIndex++;
+      const order = selectedOrders[index];
+      try {
+        results[index] = {
+          success: true,
+          orderId: order.orderId,
+          result: await tn.dispatchOrder(order.orderId, {
+            trackingNumber: order.trackingNumber,
+            trackingUrl: order.trackingUrl,
+            notifyCustomer: true
+          })
+        };
+      } catch (err) {
+        console.error('[/api/tiendanube/orders/dispatch]', JSON.stringify({ orderId: order.orderId, error: err.message }));
+        results[index] = { success: false, orderId: order.orderId, error: err.message };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(4, selectedOrders.length) }, worker));
+  res.status(results.some((item) => item.success) ? 200 : 502).json({
+    success: results.every((item) => item.success),
+    results
+  });
+});
+
 app.post('/api/tiendanube/orders/:id/fulfill', async (req, res) => {
   const { trackingNumber, trackingUrl, notifyCustomer } = req.body || {};
   try {

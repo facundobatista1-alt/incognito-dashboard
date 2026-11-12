@@ -8179,6 +8179,52 @@ function fluxShipmentIdFromValue(value) {
   return candidates.map(fluxShipmentIdFromValue).find(Boolean) || "";
 }
 
+async function dispatchSelectedOrdersInTiendanube(selectedOrders, trackingById) {
+  const tiendanubeOrders = selectedOrders.filter((order) =>
+    !(order.recordType === "exchange" || order.isExchange) &&
+    String(order.storeOrderId || "").trim()
+  );
+  if (!tiendanubeOrders.length) {
+    return { dispatchedIds: new Set(), errors: [] };
+  }
+
+  const response = await fetch("api/tiendanube/orders/dispatch", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      orders: tiendanubeOrders.map((order) => {
+        const trackingNumber = trackingById.get(order.id) || order.trackingCode || "";
+        return {
+          orderId: String(order.storeOrderId),
+          trackingNumber,
+          trackingUrl: trackingLinkForOrder({ ...order, trackingCode: trackingNumber })
+        };
+      })
+    })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!Array.isArray(data.results)) {
+    throw new Error(data.error || `Tienda Nube respondio ${response.status}`);
+  }
+
+  const localByStoreId = new Map(tiendanubeOrders.map((order) => [String(order.storeOrderId), order]));
+  const dispatchedIds = new Set();
+  const errors = [];
+  data.results.forEach((result) => {
+    const order = localByStoreId.get(String(result.orderId || ""));
+    if (!order) return;
+    if (result.success) {
+      dispatchedIds.add(order.id);
+      return;
+    }
+    errors.push(`${orderLabel(order)}: ${result.error || "Tienda Nube no pudo marcarlo como enviado"}`);
+  });
+  tiendanubeOrders.forEach((order) => {
+    if (dispatchedIds.has(order.id) || errors.some((message) => message.startsWith(`${orderLabel(order)}:`))) return;
+    errors.push(`${orderLabel(order)}: Tienda Nube no devolvio el resultado del pedido`);
+  });
+  return { dispatchedIds, errors };
+}
 async function confirmBulkLabelMove() {
   const selectedIds = [...bulkLabelList.querySelectorAll('input[type="checkbox"]:checked')]
     .map((box) => box.value);
@@ -8190,31 +8236,58 @@ async function confirmBulkLabelMove() {
   await refreshRemoteState();
   const trackingById = new Map([...bulkLabelList.querySelectorAll("[data-bulk-tracking]")]
     .map((input) => [input.dataset.bulkTracking, String(input.value || "").trim()]));
-  const selectedSet = new Set(selectedIds);
+  let selectedSet = new Set(selectedIds);
+  const currentSelectedOrders = [...orders, ...exchanges].filter((order) => selectedSet.has(order.id) && order.status === "rotulado");
+  const dispatchCandidates = currentSelectedOrders;
+  let tiendanubeDispatch;
+  try {
+    tiendanubeDispatch = await dispatchSelectedOrdersInTiendanube(dispatchCandidates, trackingById);
+  } catch (error) {
+    window.alert(`No pase los pedidos a Despachado porque Tienda Nube no pudo confirmar el envio: ${error.message}`);
+    return;
+  }
+  const tiendanubeOrderIds = new Set(dispatchCandidates
+    .filter((order) => !(order.recordType === "exchange" || order.isExchange) && String(order.storeOrderId || "").trim())
+    .map((order) => order.id));
+  tiendanubeOrderIds.forEach((id) => {
+    if (!tiendanubeDispatch.dispatchedIds.has(id)) selectedSet.delete(id);
+  });
+  if (!selectedSet.size) {
+    window.alert(["Ningun pedido pudo pasar a Despachado.", ...tiendanubeDispatch.errors].join("\n"));
+    return;
+  }
   const timestamp = new Date().toISOString();
   let movedCount = 0;
+  const movedOrders = [];
+  const movedExchanges = [];
 
   orders = orders.map((order) => {
     if (!selectedSet.has(order.id) || order.status !== "rotulado") return order;
     movedCount += 1;
     const trackingCode = trackingById.get(order.id) || order.trackingCode || "";
-    return touchOrder({
+    const updatedOrder = touchOrder({
       ...order,
       status: "despachado",
       statusUpdatedAt: timestamp,
-      trackingCode
+      trackingCode,
+      tiendanubeFulfilledAt: tiendanubeDispatch.dispatchedIds.has(order.id) ? timestamp : order.tiendanubeFulfilledAt,
+      tiendanubeTrackingCode: tiendanubeDispatch.dispatchedIds.has(order.id) ? trackingCode : order.tiendanubeTrackingCode
     }, timestamp);
+    movedOrders.push(updatedOrder);
+    return updatedOrder;
   });
   exchanges = exchanges.map((order) => {
     if (!selectedSet.has(order.id) || order.status !== "rotulado") return order;
     movedCount += 1;
     const trackingCode = trackingById.get(order.id) || order.trackingCode || "";
-    return touchOrder({
+    const updatedOrder = touchOrder({
       ...order,
       status: "despachado",
       statusUpdatedAt: timestamp,
       trackingCode
     }, timestamp);
+    movedExchanges.push(updatedOrder);
+    return updatedOrder;
   });
 
   if (!movedCount) {
@@ -8225,7 +8298,21 @@ async function confirmBulkLabelMove() {
 
   save();
   render();
+  try {
+    await saveAppStatePatchNow({ orders: movedOrders, exchanges: movedExchanges });
+  } catch (error) {
+    window.alert(`Tienda Nube marco los pedidos como enviados, pero Ventas no pudo confirmar el guardado: ${error.message}`);
+    return;
+  }
   bulkLabelDialog.close();
+  if (tiendanubeDispatch.errors.length) {
+    window.alert([
+      `${movedCount} pedido(s) pasaron a Despachado.`,
+      "Estos quedaron en Rotulado porque Tienda Nube no pudo marcarlos como enviados:",
+      ...tiendanubeDispatch.errors.slice(0, 8),
+      tiendanubeDispatch.errors.length > 8 ? `y ${tiendanubeDispatch.errors.length - 8} mas.` : ""
+    ].filter(Boolean).join("\n"));
+  }
 }
 
 function splitStreetAndNumber(order) {

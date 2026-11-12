@@ -528,6 +528,54 @@ async function packOrder(orderId) {
   };
 }
 
+async function dispatchOrder(orderId, options = {}) {
+  const { TIENDANUBE_STORE_ID, TIENDANUBE_ACCESS_TOKEN } = process.env;
+  const id = String(orderId || '').trim();
+  if (!TIENDANUBE_STORE_ID || !TIENDANUBE_ACCESS_TOKEN) {
+    throw new Error('La conexion con Tienda Nube no esta configurada.');
+  }
+  if (!/^\d+$/.test(id)) throw new Error('Falta el ID valido del pedido de Tienda Nube.');
+
+  const baseUrl = `https://api.tiendanube.com/v1/${TIENDANUBE_STORE_ID}/orders/${encodeURIComponent(id)}`;
+  const listResponse = await httpGet(`${baseUrl}/fulfillment-orders`, apiHeaders(), 10000);
+  if (listResponse.status < 200 || listResponse.status >= 300) {
+    throw tiendanubeError(listResponse.status, listResponse.data, 'consultar el envio');
+  }
+  const fulfillments = Array.isArray(listResponse.data)
+    ? listResponse.data
+    : (listResponse.data?._embedded?.fulfillment_orders || []);
+  const active = fulfillments.filter((item) => !['CANCELED', 'CANCELLED'].includes(String(item.status || '').toUpperCase()));
+  if (!active.length) throw new Error('El pedido no tiene paquetes activos para marcar como enviados.');
+
+  const finished = new Set(['DISPATCHED', 'READY_FOR_PICKUP', 'DELIVERED']);
+  const pending = active.filter((item) => !finished.has(String(item.status || '').toUpperCase()));
+  const trackingNumber = String(options.trackingNumber || options.shipping_tracking_number || '').trim();
+  const trackingUrl = String(options.trackingUrl || options.shipping_tracking_url || '').trim();
+  const updated = [];
+  for (const fulfillment of pending) {
+    const fulfillmentId = String(fulfillment.id || '').trim();
+    if (!fulfillmentId) throw new Error('Tienda Nube devolvio un paquete sin identificador.');
+    const result = await httpPatch(`${baseUrl}/fulfillment-orders/${encodeURIComponent(fulfillmentId)}`, {
+      status: 'DISPATCHED',
+      tracking_info: {
+        code: trackingNumber || fulfillment.tracking_info?.code || null,
+        url: trackingUrl || fulfillment.tracking_info?.url || null,
+        notify_customer: options.notifyCustomer !== false
+      }
+    }, apiHeaders());
+    if (result.status < 200 || result.status >= 300) {
+      throw tiendanubeError(result.status, result.data, 'marcar el pedido como enviado');
+    }
+    updated.push(fulfillmentId);
+  }
+  return {
+    orderId: id,
+    fulfillmentCount: active.length,
+    updatedCount: updated.length,
+    alreadyDispatched: pending.length === 0
+  };
+}
+
 async function fulfillOrder(orderId, options = {}) {
   const { TIENDANUBE_STORE_ID, TIENDANUBE_ACCESS_TOKEN } = process.env;
   const id = String(orderId || '').trim();
@@ -1216,6 +1264,7 @@ module.exports = {
   fetchOrders,
   fetchOrderTracking,
   packOrder,
+  dispatchOrder,
   fulfillOrder,
   updateOrderOwnerNote,
   fetchAndNormalizeOrderByNumber,

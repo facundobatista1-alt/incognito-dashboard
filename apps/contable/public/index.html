@@ -1108,9 +1108,12 @@
 // ======================================================
 const ACCOUNTS = [
     'Galicia FB','Uala MV',
-    'Efectivo MV','Efectivo FB','MP MV',
+    'Efectivo MV','Efectivo FB','Galicia MV',
     'Uala EG','Uala AD','Flux','MP FB','ARQ','Inversiones ARS'
 ];
+const ACCOUNT_LEDGER_ALIASES = {
+    'Galicia MV': ['Galicia MV', 'MP MV']
+};
 const EXPENSE_CATS = [
     'Transporte','Productos','Publicidad/Marketing','Tienda online',
     'Personal','Envíos','Servicios públicos','Viajes','Deuda','Devolución','Otros'
@@ -1680,23 +1683,41 @@ function fmtDate(d) {
 }
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2); }
 
+function getAccountLedgerNames(account) {
+    return ACCOUNT_LEDGER_ALIASES[account] || [account];
+}
+
+function accountMatches(selectedAccount, transactionAccount) {
+    if (!selectedAccount) return true;
+    return getAccountLedgerNames(selectedAccount).includes(transactionAccount);
+}
+
 function getAccountBalance(account, upTo, ignoreSnapshot) {
+    const ledgerNames = getAccountLedgerNames(account);
     if (upTo && !ignoreSnapshot) {
         var snap = getBalanceSnapshot(upTo);
         if (snap && snap.accounts && Object.prototype.hasOwnProperty.call(snap.accounts, account)) {
             return Number(snap.accounts[account] || 0);
         }
+        if (snap && snap.accounts && ledgerNames.length > 1) {
+            var legacySnapshotBalance = ledgerNames.reduce(function(sum, ledgerName) {
+                return sum + Number(snap.accounts[ledgerName] || 0);
+            }, 0);
+            if (legacySnapshotBalance !== 0 || ledgerNames.some(function(ledgerName) {
+                return Object.prototype.hasOwnProperty.call(snap.accounts, ledgerName);
+            })) return legacySnapshotBalance;
+        }
     }
     const txBal = transactions.reduce((s, t) => {
-        if (t.cuenta !== account) return s;
+        if (!ledgerNames.includes(t.cuenta)) return s;
         if (!impactsCashBy(t, upTo)) return s;
         return s + t.ingreso - t.egreso;
     }, 0);
     const trBal = transfers.reduce((s, t) => {
         if (upTo && t.fecha > upTo) return s;
-        if (t.destino === account) return s + t.monto;
-        if (t.origen  === account) return s - t.monto;
-        return s;
+        const incoming = ledgerNames.includes(t.destino) ? Number(t.monto || 0) : 0;
+        const outgoing = ledgerNames.includes(t.origen) ? Number(t.monto || 0) : 0;
+        return s + incoming - outgoing;
     }, 0);
     return txBal + trBal;
 }
@@ -2504,7 +2525,7 @@ function renderGastos() {
     const cuenta = document.getElementById('fg-cuenta').value;
     let txs = transactions.filter(t => t.egreso > 0 && !isCajaUsdTransfer(t));
     if (mes)    txs = txs.filter(t => t.fecha.startsWith(mes));
-    if (cuenta) txs = txs.filter(t => t.cuenta === cuenta);
+    if (cuenta) txs = txs.filter(t => accountMatches(cuenta, t.cuenta));
 
     const total = txs.reduce((s,t) => s + t.egreso, 0);
     document.getElementById('fg-total').textContent = total > 0 ? 'Total: ' + fmt(total) : '';
@@ -2656,7 +2677,7 @@ function getEstadoBalanceAutofill(periodo) {
     const cutoff = getEstadoFinancieroCutoff(periodo);
     if (!cutoff) return null;
     const efectivoAccounts = ['Efectivo MV', 'Efectivo FB'];
-    const bankAccounts = ['Galicia FB', 'Uala MV', 'MP MV', 'Uala EG', 'Uala AD', 'Flux', 'MP FB', 'ARQ'];
+    const bankAccounts = ['Galicia FB', 'Uala MV', 'Galicia MV', 'Uala EG', 'Uala AD', 'Flux', 'MP FB', 'ARQ'];
     const cajaEfectivo = efectivoAccounts.reduce(function(s, account) {
         return s + getAccountBalance(account, cutoff);
     }, 0);
@@ -3513,7 +3534,7 @@ function renderIngresos() {
     const cuenta = document.getElementById('fi-cuenta').value;
     let txs = transactions.filter(t => t.ingreso > 0);
     if (mes)    txs = txs.filter(t => t.fecha.startsWith(mes));
-    if (cuenta) txs = txs.filter(t => t.cuenta === cuenta);
+    if (cuenta) txs = txs.filter(t => accountMatches(cuenta, t.cuenta));
 
     const total = txs.reduce((s,t) => s + t.ingreso, 0);
     document.getElementById('fi-total').textContent = total > 0 ? 'Total: ' + fmt(total) : '';
@@ -3602,7 +3623,7 @@ function renderHistorial(resetPage = true) {
         });
         if (tipo === 'ingreso') filtered = filtered.filter(t => t.ingreso > 0);
         if (tipo === 'egreso')  filtered = filtered.filter(t => t.egreso > 0);
-        if (cuenta) filtered = filtered.filter(t => t.cuenta === cuenta);
+        if (cuenta) filtered = filtered.filter(t => accountMatches(cuenta, t.cuenta));
         if (cat)    filtered = filtered.filter(t => t.categoria === cat);
         if (mes)    filtered = filtered.filter(t => t.fecha.startsWith(mes));
         if (nro)    filtered = filtered.filter(function(t) {

@@ -206,6 +206,31 @@ test('Uala Bis aprobado entra directo a preparacion y conserva la transaccion', 
   assert.equal(tn.normalizeOrder({ ...raw, payment_status: 'pending' }, { mercadoPago: 'FB', transfer: 'EG' }), null);
 });
 
+test('Nave tarjeta de credito aprobado entra en preparacion con cuenta Galicia MV', () => {
+  const tn = require('./tiendanube');
+  const raw = {
+    id: 12346,
+    number: 9451,
+    status: 'open',
+    payment_status: 'paid',
+    gateway_name: 'Nave - Tarjeta de crédito',
+    payment_provider_id: 'nave',
+    payment_details: { transaction_id: 'nave-tx-456' },
+    total: '35000',
+    customer: { name: 'Belen', surname: 'Sosa' },
+    products: [{ name: 'Remera', quantity: 1, price: '35000', variant_values: [] }]
+  };
+  assert.equal(tn.detectPaymentMethod(raw), 'Nave - Tarjeta de credito');
+  const order = tn.normalizeOrder(raw, { mercadoPago: 'FB', transfer: 'EG' });
+  assert.equal(order.status, 'preparacion');
+  assert.equal(order.paymentStatus, 'aprobado');
+  assert.equal(order.paymentGatewayId, 'nave-tx-456');
+  assert.equal(order.paymentAmount, 35000);
+  assert.equal(order.account, 'Galicia MV');
+  assert.equal(order.commissionRate, 0);
+  assert.equal(tn.normalizeOrder({ ...raw, payment_status: 'pending' }, { mercadoPago: 'FB', transfer: 'EG' }), null);
+});
+
 function trackingClient(replies) {
   const calls = [];
   const https = {

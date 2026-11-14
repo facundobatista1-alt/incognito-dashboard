@@ -13,7 +13,7 @@
 const https = require('https');
 
 // ── Tasas de comisión por cuenta (igual que en app.js) ────────────────────────
-const COMMISSION = { FB: 9.8, MV: 9.8, 'Uala MV': 5.929, EG: 0, AD: 0, Flux: 0 };
+const COMMISSION = { FB: 9.8, MV: 9.8, 'Uala MV': 5.929, 'Galicia MV': 0, EG: 0, AD: 0, Flux: 0 };
 
 // ── Envíos equivalentes a "Flux" (moto / mensajería local) ───────────────────
 const FLUX_KEYWORDS = ['flux', 'moto', 'mensajeria local', 'mensajero', 'motoboy', 'local'];
@@ -668,7 +668,7 @@ async function fetchProduct(productId) {
 
 /**
  * Detecta el medio de pago de una orden de Tiendanube.
- * Retorna: 'Mercado Pago' | 'Uala Bis' | 'Transferencia' | 'Abonar al recibir'
+ * Retorna: 'Mercado Pago' | 'Uala Bis' | 'Nave - Tarjeta de credito' | 'Transferencia' | 'Abonar al recibir'
  *
  * Tiendanube expone varios campos según el gateway utilizado:
  *   - payment_provider_id: slug del proveedor (ej. "mercadopago")
@@ -703,6 +703,16 @@ function detectPaymentMethod(tnOrder) {
     method.includes('uala') ||
     details.includes('uala')
   ) return 'Uala Bis';
+
+  // -- Nave / tarjeta de credito ---------------------------------
+  if (
+    paymentText.includes('nave - tarjeta de credito') ||
+    paymentText.includes('nave tarjeta de credito') ||
+    gatewayField.includes('nave') ||
+    gateway.includes('nave') ||
+    method.includes('nave') ||
+    details.includes('nave')
+  ) return 'Nave - Tarjeta de credito';
 
   // ── Mercado Pago ────────────────────────────────────────────────
   if (
@@ -1008,7 +1018,7 @@ function cleanProductName(name) {
  *
  * Reglas de importación:
  *  - Cancelados → ignorar
- *  - Mercado Pago y Uala Bis solo si el pago está aprobado (paid / authorized)
+ *  - Mercado Pago, Uala Bis y Nave solo si el pago está aprobado (paid / authorized)
  *  - Transferencia → siempre importar (queda para revisión manual)
  *  - Abonar al recibir → solo si el envío es Flux o moto mensajería
  *  - Abonar al recibir + otro envío → ignorar
@@ -1016,6 +1026,7 @@ function cleanProductName(name) {
  * Reglas de cuenta:
  *  - Mercado Pago → accountSettings.mercadoPago (FB o MV)
  *  - Uala Bis → Uala MV
+ *  - Nave - Tarjeta de credito → Galicia MV
  *  - Transferencia → accountSettings.transfer (EG o AD)
  *  - Abonar al recibir → siempre Flux
  *
@@ -1058,7 +1069,7 @@ function normalizeOrder(tnOrder, accountSettings = { mercadoPago: 'FB', transfer
   const shippingPickupDetails = extractPickupDetails(tnOrder);
 
   // ── 4. Aplicar reglas de importación ────────────────────────────────────────
-  const isOnlinePayment = paymentMethod === 'Mercado Pago' || paymentMethod === 'Uala Bis';
+  const isOnlinePayment = ['Mercado Pago', 'Uala Bis', 'Nave - Tarjeta de credito'].includes(paymentMethod);
   if (!options.forceImport && isOnlinePayment && !isPaid) {
     return null; // Pagos online solo aprobados
   }
@@ -1071,6 +1082,7 @@ function normalizeOrder(tnOrder, accountSettings = { mercadoPago: 'FB', transfer
   if (paymentMethod === 'Abonar al recibir') account = 'Flux';
   else if (paymentMethod === 'Mercado Pago') account = accountSettings.mercadoPago;
   else if (paymentMethod === 'Uala Bis') account = 'Uala MV';
+  else if (paymentMethod === 'Nave - Tarjeta de credito') account = 'Galicia MV';
   else                                       account = accountSettings.transfer;
 
   const commissionRate = COMMISSION[account] ?? 0;

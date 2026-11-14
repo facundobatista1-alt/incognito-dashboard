@@ -48,6 +48,29 @@ test('Uala Bis se carga confirmado en Uala MV con el importe neto acreditado', (
   assert.match(source, /roundMoney\(grossAmount \* \(1 - commissionForAccount\("Uala MV"\) \/ 100\)\)/);
 });
 
+test('Nave tarjeta de credito se carga pendiente en Galicia MV', () => {
+  const input = [{
+    orderId: 'order-nave-1', internalNumber: '9451', customer: 'Belen Sosa',
+    date: '2026-11-14', paymentId: 'nave-tx-456',
+    paymentMethod: 'Nave - Tarjeta de credito', amount: 35000
+  }];
+  const [row] = buildMpTransactions(input);
+  const [retry] = buildMpTransactions(input);
+  assert.equal(row.id, retry.id);
+  assert.match(row.id, /^ventas_nave_/);
+  assert.equal(row.cuenta, 'Galicia MV');
+  assert.equal(row.ingreso, 0);
+  assert.equal(row.pendiente, true);
+  assert.equal(row.nro_interno, '9451');
+  assert.equal(row.descripcion, 'Belen Sosa | nave-tx-456');
+
+  const frontend = fs.readFileSync(path.join(__dirname, 'public/app.js'), 'utf8');
+  const contable = fs.readFileSync(path.join(__dirname, '../contable/public/index.html'), 'utf8');
+  assert.match(frontend, /"nave - tarjeta de credito"/);
+  assert.match(frontend, /return "Galicia MV"/);
+  assert.match(contable, /'Galicia MV'/);
+});
+
 test('Mercado Pago reintenta errores temporales sin habilitar duplicados', () => {
   const source = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
   assert.match(source, /transientStatuses = new Set\(\[502, 503, 504\]\)/);

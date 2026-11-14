@@ -47,6 +47,7 @@ const accountCommissionRates = {
   FB: 9.8,
   MV: 9.8,
   "Uala MV": 5.929,
+  "Galicia MV": 0,
   EG: 0,
   AD: 0,
   Flux: 0
@@ -1381,7 +1382,7 @@ function purchasePriceForSku(sku, fallback) {
 }
 
 function isOnlinePaymentMethod(paymentMethod) {
-  return ["mercado pago", "uala bis"].includes(normalize(paymentMethod));
+  return ["mercado pago", "uala bis", "nave - tarjeta de credito"].includes(normalize(paymentMethod));
 }
 
 function invoiceStatusForPayment(paymentMethod) {
@@ -1394,6 +1395,7 @@ function accountForPayment(paymentMethod, account) {
   if (account) return account;
   if (payment === "mercado pago") return accountSettings.mercadoPago;
   if (payment === "uala bis") return "Uala MV";
+  if (payment === "nave - tarjeta de credito") return "Galicia MV";
   if (payment === "transferencia") return accountSettings.transfer;
   return account || "EG";
 }
@@ -5999,6 +6001,7 @@ function matchesPaymentValue(order, filter) {
   if (filter === "abonar") return payment === "abonar al recibir";
   if (filter === "mercado-pago") return payment === "mercado pago";
   if (filter === "uala-bis") return payment === "uala bis";
+  if (filter === "nave") return payment === "nave - tarjeta de credito";
   return true;
 }
 

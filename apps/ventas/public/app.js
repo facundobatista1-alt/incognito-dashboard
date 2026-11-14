@@ -47,7 +47,7 @@ const accountCommissionRates = {
   FB: 9.8,
   MV: 9.8,
   "Uala MV": 5.929,
-  "Galicia MV": 0,
+  "Galicia MV": 5.8,
   EG: 0,
   AD: 0,
   Flux: 0
@@ -7958,8 +7958,14 @@ function mpReviewAccountingRow(order) {
     orderItems(order).reduce((sum, item) => sum + moneyValue(item.salePrice) * Number(item.quantity || 1), 0) +
     moneyValue(order.shippingValue)
   );
-  const amount = normalize(paymentMethod) === "uala bis"
-    ? roundMoney(grossAmount * (1 - commissionForAccount("Uala MV") / 100))
+  const paymentKey = normalize(paymentMethod);
+  const creditedAccount = paymentKey === "uala bis"
+    ? "Uala MV"
+    : paymentKey === "nave - tarjeta de credito"
+      ? "Galicia MV"
+      : "";
+  const amount = creditedAccount
+    ? roundMoney(grossAmount * (1 - commissionForAccount(creditedAccount) / 100))
     : 0;
   return {
     orderId: order.id,

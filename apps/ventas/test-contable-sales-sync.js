@@ -45,21 +45,22 @@ test('Uala Bis se carga confirmado en Uala MV con el importe neto acreditado', (
   const source = fs.readFileSync(path.join(__dirname, 'public/app.js'), 'utf8');
   assert.match(source, /isOnlinePaymentMethod\(order\.paymentMethod\)/);
   assert.match(source, /paymentMethod: order\.paymentMethod/);
-  assert.match(source, /roundMoney\(grossAmount \* \(1 - commissionForAccount\("Uala MV"\) \/ 100\)\)/);
+  assert.match(source, /paymentKey === "uala bis"[\s\S]*?"Uala MV"/);
+  assert.match(source, /roundMoney\(grossAmount \* \(1 - commissionForAccount\(creditedAccount\) \/ 100\)\)/);
 });
 
 test('Nave tarjeta de credito se carga pendiente en Galicia MV', () => {
   const input = [{
     orderId: 'order-nave-1', internalNumber: '9451', customer: 'Belen Sosa',
     date: '2026-11-14', paymentId: 'nave-tx-456',
-    paymentMethod: 'Nave - Tarjeta de credito', amount: 35000
+    paymentMethod: 'Nave - Tarjeta de credito', amount: 32970
   }];
   const [row] = buildMpTransactions(input);
   const [retry] = buildMpTransactions(input);
   assert.equal(row.id, retry.id);
   assert.match(row.id, /^ventas_nave_/);
   assert.equal(row.cuenta, 'Galicia MV');
-  assert.equal(row.ingreso, 0);
+  assert.equal(row.ingreso, 32970);
   assert.equal(row.pendiente, true);
   assert.equal(row.nro_interno, '9451');
   assert.equal(row.descripcion, 'Belen Sosa | nave-tx-456');
@@ -68,7 +69,27 @@ test('Nave tarjeta de credito se carga pendiente en Galicia MV', () => {
   const contable = fs.readFileSync(path.join(__dirname, '../contable/public/index.html'), 'utf8');
   assert.match(frontend, /"nave - tarjeta de credito"/);
   assert.match(frontend, /return "Galicia MV"/);
+  assert.match(frontend, /commissionForAccount\(creditedAccount\)/);
   assert.match(contable, /'Galicia MV'/);
+
+  const block = frontend.slice(frontend.indexOf('function mpReviewAccountingRow('), frontend.indexOf('function openMpReviewDialog('));
+  const context = vm.createContext({
+    moneyValue: Number,
+    normalize: value => String(value || '').toLowerCase(),
+    roundMoney: value => Math.round(value * 100) / 100,
+    commissionForAccount: account => account === 'Galicia MV' ? 5.8 : 0,
+    orderItems: () => [],
+    today: () => '2026-11-14',
+    Intl,
+    Date
+  });
+  vm.runInContext(block, context);
+  const accountingRow = context.mpReviewAccountingRow({
+    id: 'order-nave-1', internalOrderNumber: '9451', customer: 'Belen Sosa',
+    paymentMethod: 'Nave - Tarjeta de credito', paymentAmount: 35000,
+    paymentGatewayId: 'nave-tx-456', purchasedAt: '2026-11-14T12:00:00-03:00'
+  });
+  assert.equal(accountingRow.amount, 32970);
 });
 
 test('Mercado Pago reintenta errores temporales sin habilitar duplicados', () => {

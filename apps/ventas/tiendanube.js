@@ -13,7 +13,7 @@
 const https = require('https');
 
 // ── Tasas de comisión por cuenta (igual que en app.js) ────────────────────────
-const COMMISSION = { FB: 9.8, MV: 9.8, 'Uala MV': 5.929, 'Galicia MV': 0, EG: 0, AD: 0, Flux: 0 };
+const COMMISSION = { FB: 9.8, MV: 9.8, 'Uala MV': 5.929, 'Galicia MV': 5.8, EG: 0, AD: 0, Flux: 0 };
 
 // ── Envíos equivalentes a "Flux" (moto / mensajería local) ───────────────────
 const FLUX_KEYWORDS = ['flux', 'moto', 'mensajeria local', 'mensajero', 'motoboy', 'local'];

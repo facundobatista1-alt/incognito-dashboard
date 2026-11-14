@@ -227,7 +227,7 @@ test('Nave tarjeta de credito aprobado entra en preparacion con cuenta Galicia M
   assert.equal(order.paymentGatewayId, 'nave-tx-456');
   assert.equal(order.paymentAmount, 35000);
   assert.equal(order.account, 'Galicia MV');
-  assert.equal(order.commissionRate, 0);
+  assert.equal(order.commissionRate, 5.8);
   assert.equal(tn.normalizeOrder({ ...raw, payment_status: 'pending' }, { mercadoPago: 'FB', transfer: 'EG' }), null);
 });
 

@@ -2513,7 +2513,7 @@ function expandStockItem(item) {
   if (normalizedSku === "con-tech-nk") {
     return [
       { ...base, sku: "Camp-Tech-Nk" },
-      { ...base, sku: "Pan-Tech-Nk" }
+      { ...base, sku: "Berm-Tech-Nk" }
     ];
   }
 
@@ -8776,7 +8776,7 @@ function expandPendingProductItem(item = {}) {
   if (normalizedSku === "con-tech-nk") {
     return [
       { ...base, sku: "Camp-Tech-Nk" },
-      { ...base, sku: "Pan-Tech-Nk" }
+      { ...base, sku: "Berm-Tech-Nk" }
     ];
   }
 

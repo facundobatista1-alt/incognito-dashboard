@@ -144,6 +144,13 @@ test('Los conjuntos 3D de remera y bermuda descuentan ambas prendas con sus colo
     ]
   );
   assert.deepEqual(
+    Array.from(context.expandStockItem({ sku: 'Con-Tech-Nk', size: 'M', color: 'Negro', quantity: 2 }), item => ({ ...item })),
+    [
+      { sku: 'Camp-Tech-Nk', size: 'M', color: 'Negro', quantity: 2 },
+      { sku: 'Berm-Tech-Nk', size: 'M', color: 'Negro', quantity: 2 }
+    ]
+  );
+  assert.deepEqual(
     Array.from(context.expandStockItem({ sku: 'Con-BerR-3d', size: 'M', color: 'Negro/Gris', quantity: 1 }), item => ({ ...item })),
     [
       { sku: 'REM-CLAS-DTF', size: 'M', color: 'Negro', quantity: 1 },
@@ -178,6 +185,13 @@ test('Los conjuntos 3D de remera y bermuda descuentan ambas prendas con sus colo
   assert.deepEqual(
     Array.from(pendingContext.expandPendingProductItem({ sku: 'Rem-PM-3d', size: 'S', color: 'Negro', quantity: 1 }), item => ({ ...item })),
     [{ sku: 'REM-CLAS-DTF', size: 'S', color: 'Negro', quantity: 1 }]
+  );
+  assert.deepEqual(
+    Array.from(pendingContext.expandPendingProductItem({ sku: 'Con-Tech-Nk', size: 'XL', color: 'Negro', quantity: 1 }), item => ({ ...item })),
+    [
+      { sku: 'Camp-Tech-Nk', size: 'XL', color: 'Negro', quantity: 1 },
+      { sku: 'Berm-Tech-Nk', size: 'XL', color: 'Negro', quantity: 1 }
+    ]
   );
 });
 

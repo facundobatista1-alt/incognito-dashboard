@@ -141,6 +141,18 @@ test('las bermudas 3D usan la misma bermuda lisa que las DTF', () => {
   }
 });
 
+test('Con-Tech-Nk: campera + bermuda Tech (no el pantalon)', () => {
+  const stock = [
+    { id: 'ct', sku: 'CAMP-TECH-NK', modelo: 'Campera Tech', talle: 'M', color: 'Negro', stock: 4 },
+    { id: 'pt', sku: 'PAN-TECH-NK', modelo: 'Pantalon Tech', talle: 'M', color: 'Negro', stock: 9 },
+    { id: 'bt', sku: 'BERM-TECH-NK', modelo: 'Bermuda Tech', talle: 'M', color: 'Negro', stock: 2 }
+  ];
+  const conjunto = resolveComponents(stock, 'Con-Tech-Nk', 'M', 'Negro');
+  assert.deepStrictEqual(conjunto.components.map((c) => c.prenda.id), ['ct', 'bt']);
+  const result = reconcile({ prendas: stock, tnVariants: [variant('Con-Tech-Nk', 'M', 'Negro', 5)] });
+  assert.strictEqual(lineFor(result, 'Con-Tech-Nk').target, 2);
+});
+
 test('Con-BerR-3d: remera clasica + bermuda, color A/B, manda la bermuda', () => {
   const stock = [
     { id: 'rn', sku: 'REM-CLAS-DTF', modelo: 'Clásica', talle: 'L', color: 'Negro', stock: 0 },

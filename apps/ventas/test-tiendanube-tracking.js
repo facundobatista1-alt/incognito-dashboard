@@ -245,7 +245,7 @@ test('Nave tarjeta de credito aprobado entra en preparacion con cuenta Galicia M
   assert.equal(tn.normalizeOrder({ ...raw, payment_status: 'pending' }, { mercadoPago: 'FB', transfer: 'EG' }), null);
 });
 
-test('Logistica recibe telefonos argentinos en formato local', () => {
+test('Flux recibe telefonos argentinos en formato local', () => {
   const source = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
   const block = source.slice(
     source.indexOf('function normalizeLogisticsPhone('),

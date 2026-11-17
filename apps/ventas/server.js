@@ -5059,7 +5059,7 @@ function andreaniPhone(shipment = {}) {
   const area = String(shipment.phoneArea || '').replace(/\D/g, '');
   const number = String(shipment.phoneNumber || '').replace(/\D/g, '');
   const direct = String(shipment.phone || shipment.whatsapp || '').replace(/\D/g, '');
-  return normalizeLogisticsPhone(area || number ? `${area}${number}` : direct);
+  return area || number ? `${area}${number}` : direct;
 }
 
 function andreaniReference(shipment = {}) {

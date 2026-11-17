@@ -2342,6 +2342,14 @@ function buildWhatsappTemplatePayload({ to, type, trackingUrl, customerName, ord
   };
 }
 
+function normalizeLogisticsPhone(value = '') {
+  let digits = String(value || '').replace(/\D/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.startsWith('549') && digits.length > 10) digits = digits.slice(3);
+  else if (digits.startsWith('54') && digits.length > 10) digits = digits.slice(2);
+  return digits.replace(/^0/, '');
+}
+
 function fluxExternalShipmentPayload(shipment = {}) {
   const idVenta = String(shipment.shipment_id || shipment.id_venta || shipment.idenvio || '').replace(/^ventas-/i, '');
   const trackingSource = String(firstNonEmpty(shipment.tracking_number, shipment.tracking, shipment.trackingNumber, shipment.Tracking, idVenta)).trim();
@@ -2361,7 +2369,7 @@ function fluxExternalShipmentPayload(shipment = {}) {
     idEmpresa: FLUX_COMPANY_ID,
     fecha_venta: fluxDateForExternalApi(shipment.fechaVenta || shipment.fecha_venta),
     destination_receiver_name: shipment.destinatario || shipment.destination_receiver_name || '',
-    destination_receiver_phone: shipment.telefono || shipment.destination_receiver_phone || '',
+    destination_receiver_phone: normalizeLogisticsPhone(shipment.telefono || shipment.destination_receiver_phone),
     peso: shipment.peso ?? '',
     valor_declarado: declaredValue,
     id_venta: idVenta,
@@ -5051,7 +5059,7 @@ function andreaniPhone(shipment = {}) {
   const area = String(shipment.phoneArea || '').replace(/\D/g, '');
   const number = String(shipment.phoneNumber || '').replace(/\D/g, '');
   const direct = String(shipment.phone || shipment.whatsapp || '').replace(/\D/g, '');
-  return area || number ? `${area}${number}` : direct;
+  return normalizeLogisticsPhone(area || number ? `${area}${number}` : direct);
 }
 
 function andreaniReference(shipment = {}) {

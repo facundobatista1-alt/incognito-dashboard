@@ -245,6 +245,31 @@ test('Nave tarjeta de credito aprobado entra en preparacion con cuenta Galicia M
   assert.equal(tn.normalizeOrder({ ...raw, payment_status: 'pending' }, { mercadoPago: 'FB', transfer: 'EG' }), null);
 });
 
+test('Logistica recibe telefonos argentinos en formato local', () => {
+  const source = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const block = source.slice(
+    source.indexOf('function normalizeLogisticsPhone('),
+    source.indexOf('async function callFluxExternalApi(')
+  );
+  const context = vm.createContext({
+    firstNonEmpty: (...values) => values.find((value) => value !== '' && value !== null && value !== undefined) ?? '',
+    fluxDateForExternalApi: value => value,
+    FLUX_API_TOKEN: 'token',
+    FLUX_COMPANY_ID: 'company'
+  });
+  vm.runInContext(block, context);
+
+  assert.equal(context.normalizeLogisticsPhone('+54 9 11 2854-1953'), '1128541953');
+  assert.equal(context.normalizeLogisticsPhone('5491128541953'), '1128541953');
+  assert.equal(context.normalizeLogisticsPhone('+54 11 2854-1953'), '1128541953');
+  assert.equal(context.normalizeLogisticsPhone('011 2854-1953'), '1128541953');
+  assert.equal(context.normalizeLogisticsPhone('1128541953'), '1128541953');
+  assert.equal(
+    context.fluxExternalShipmentPayload({ telefono: '+54 9 11 2854-1953', shipment_id: '9500' }).destination_receiver_phone,
+    '1128541953'
+  );
+});
+
 function trackingClient(replies) {
   const calls = [];
   const https = {

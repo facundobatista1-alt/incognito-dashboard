@@ -3523,9 +3523,8 @@ function monthlyProductCount() {
   }, 0);
 }
 
-// Cierre validado el 09/09/2026. Desde este punto el contador es un acumulado
-// independiente: mover, limpiar o borrar pedidos no lo modifica.
-const STAMP_COUNTER_BASE = Object.freeze({ FB: 675, MV: 666 });
+// IGNT has its own counter, independent of Incognito's opening balance.
+const STAMP_COUNTER_BASE = Object.freeze({ FB: 0, MV: 0 });
 
 function normalizeStampCounterEvents(events) {
   if (!Array.isArray(events)) return [];
@@ -4584,7 +4583,7 @@ async function setDetailItemPrintOwner(orderId, itemIndex, owner) {
   const nextOwner = String(owner || "").trim().toUpperCase();
   if (!["FB", "MV"].includes(nextOwner)) return false;
   const currentOrder = findOperationalOrder(orderId);
-  const currentItem = orderItems(currentOrder || {})[targetIndex];
+  const currentItem = currentOrder && orderItems(currentOrder)[targetIndex];
   if (!currentOrder || !currentItem || !isDtfSku(currentItem.sku)) return false;
 
   let updatedOrder = null;
@@ -4619,12 +4618,16 @@ async function setDetailItemPrintOwner(orderId, itemIndex, owner) {
     return updatedOrder;
   });
   syncBackupPrintOwnerForOrder(updatedOrder);
-  save();
+  saveLocalOnly();
   render();
   if (updatedOrder) openOrderDetail(orderId);
   try {
-    await saveOperationalOrderNow(updatedOrder, { stampCounterEvents: [counterEvent] });
+    await saveOperationalOrderNow(updatedOrder, {
+      stampCounterEvents: [counterEvent],
+      backupRows: backupRowsForOrder(updatedOrder)
+    });
   } catch (error) {
+    save();
     console.warn("No se pudo guardar la marca de estampa inmediatamente", error);
     window.alert(`La marca quedo en esta pantalla, pero no pude confirmarla en la nube: ${error.message}`);
   }
@@ -5202,7 +5205,7 @@ function openOrderDetail(id) {
     `
     : "";
   orderDetailActions.hidden = order.status !== "preparacion";
-  orderDetailDialog.showModal();
+  if (!orderDetailDialog.open) orderDetailDialog.showModal();
 }
 
 function openImagePreview(imageUrl) {

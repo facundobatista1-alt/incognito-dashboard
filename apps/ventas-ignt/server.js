@@ -2859,6 +2859,14 @@ function supabaseStockSelect() {
   return 'id,sku,modelo,categoria,talle,color,stock,minimo,precio';
 }
 
+function sharedDtfShirtStockSku(value) {
+  const sku = compactStockSku(value);
+  if (!sku.endsWith('dtf')) return '';
+  if (sku.startsWith('rem')) return 'REM-CLAS-DTF';
+  if (sku.startsWith('over')) return 'OVER-CLAS-DTF';
+  return '';
+}
+
 async function listStockItemsDirect(queryParams = {}) {
   const params = new URLSearchParams();
   params.set('select', supabaseStockSelect());
@@ -2878,8 +2886,11 @@ async function listStockItemsDirect(queryParams = {}) {
   return { total: items.length, items };
 }
 
-async function findStockPrendaDirect(item = {}) {
-  const sku = stockDirectSkuAlias(item.sku);
+async function findStockPrendaDirect(item = {}, request = callSupabase) {
+  const requestedSku = stockDirectSkuAlias(item.sku);
+  const sharedSku = sharedDtfShirtStockSku(item.sku);
+  const sku = sharedSku || requestedSku;
+  const table = sharedSku ? 'prendas' : 'prendas_ignt';
   const talle = String(item.size || item.talle || '').trim();
   const color = String(item.color || '').trim();
   if (!sku || !talle) return { error: 'Falta SKU o talle.' };
@@ -2888,7 +2899,7 @@ async function findStockPrendaDirect(item = {}) {
   params.set('select', supabaseStockSelect());
   params.set('sku', `ilike.${sku}`);
   params.set('talle', `ilike.${talle}`);
-  const result = await callSupabase(`prendas_ignt?${params.toString()}`, { method: 'GET' });
+  const result = await request(`${table}?${params.toString()}`, { method: 'GET' });
   if (!result.ok) return { error: typeof result.data === 'string' ? result.data : JSON.stringify(result.data) };
 
   const normalizedSku = normalizeStockText(sku);
@@ -2900,15 +2911,16 @@ async function findStockPrendaDirect(item = {}) {
     (!normalizedColor || normalizeStockColor(prenda.color) === normalizedColor)
   );
 
-  if (candidates.length === 1) return { prenda: candidates[0] };
+  if (candidates.length === 1) return { prenda: candidates[0], table };
   if (candidates.length > 1) {
     return { error: `Hay ${candidates.length} colores para SKU "${sku}", talle "${talle}". Especificar color.` };
   }
+  if (sharedSku) return { error: `No existe la variante de "${sku}", talle "${talle}", color "${color}" en Stock Incognito.` };
 
   const familyParams = new URLSearchParams();
   familyParams.set('select', supabaseStockSelect());
   familyParams.set('talle', `ilike.${talle}`);
-  const familyResult = await callSupabase(`prendas_ignt?${familyParams.toString()}`, { method: 'GET' });
+  const familyResult = await request(`${table}?${familyParams.toString()}`, { method: 'GET' });
   if (!familyResult.ok) {
     return { error: typeof familyResult.data === 'string' ? familyResult.data : JSON.stringify(familyResult.data) };
   }
@@ -2918,7 +2930,7 @@ async function findStockPrendaDirect(item = {}) {
     (!normalizedColor || normalizeStockColor(prenda.color) === normalizedColor)
   );
   if (familyCandidates.length === 1) {
-    return { prenda: familyCandidates[0], matchType: 'family' };
+    return { prenda: familyCandidates[0], table, matchType: 'family' };
   }
   if (familyCandidates.length > 1) {
     return { error: `Hay ${familyCandidates.length} prendas compatibles para familia SKU "${sku}", talle "${talle}"${color ? `, color "${color}"` : ''}.` };
@@ -2959,6 +2971,7 @@ async function withDirectStockOrderLock(orderId, operation) {
 
 async function patchStockQuantityAtomically(prenda, quantity, options = {}) {
   const request = options.callSupabase || callSupabase;
+  const table = options.table === 'prendas' ? 'prendas' : 'prendas_ignt';
   const maxAttempts = Math.max(1, Number(options.maxAttempts || 4));
   let current = prenda;
 
@@ -2972,7 +2985,7 @@ async function patchStockQuantityAtomically(prenda, quantity, options = {}) {
     const params = new URLSearchParams();
     params.set('id', `eq.${current.id}`);
     params.set('stock', `eq.${stockAnterior}`);
-    const patch = await request(`prendas_ignt?${params.toString()}`, {
+    const patch = await request(`${table}?${params.toString()}`, {
       method: 'PATCH',
       headers: { Prefer: 'return=representation' },
       body: JSON.stringify({ stock: stockNuevo })
@@ -2984,7 +2997,7 @@ async function patchStockQuantityAtomically(prenda, quantity, options = {}) {
     const updated = Array.isArray(patch.data) ? patch.data[0] : null;
     if (updated) return { prenda: updated, stockAnterior, stockNuevo };
 
-    const refreshed = await request(`prendas_ignt?id=eq.${encodeURIComponent(current.id)}&select=${encodeURIComponent(supabaseStockSelect())}&limit=1`, { method: 'GET' });
+    const refreshed = await request(`${table}?id=eq.${encodeURIComponent(current.id)}&select=${encodeURIComponent(supabaseStockSelect())}&limit=1`, { method: 'GET' });
     if (!refreshed.ok) {
       return { error: typeof refreshed.data === 'string' ? refreshed.data : JSON.stringify(refreshed.data) };
     }
@@ -3018,7 +3031,7 @@ async function decrementStockDirect(orderId, items = []) {
         continue;
       }
 
-      const update = await patchStockQuantityAtomically(match.prenda, quantity);
+      const update = await patchStockQuantityAtomically(match.prenda, quantity, { table: match.table });
       if (!update.prenda) {
         errores.push({ sku: match.prenda.sku || item.sku || '', error: update.error || 'No se pudo actualizar el stock.' });
         continue;
@@ -6169,6 +6182,7 @@ app.__ventasRowStorageTestHelpers = {
   stockLogRowKey,
   printedGarmentKey,
   stockDirectSkuAlias,
+  findStockPrendaDirect,
   sameStockFamily,
   patchStockQuantityAtomically,
   withDirectStockOrderLock

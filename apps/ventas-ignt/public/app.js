@@ -285,6 +285,7 @@ const andreaniSelectAll = document.querySelector("#andreaniSelectAll");
 const andreaniSelectList = document.querySelector("#andreaniSelectList");
 const closeAndreaniDialog = document.querySelector("#closeAndreaniDialog");
 const cancelAndreaniLabels = document.querySelector("#cancelAndreaniLabels");
+const downloadSelectedAndreani = document.querySelector("#downloadSelectedAndreani");
 const packSelectedAndreani = document.querySelector("#packSelectedAndreani");
 const fluxShipments = document.querySelector("#fluxShipments");
 const fluxDialog = document.querySelector("#fluxDialog");
@@ -7663,15 +7664,11 @@ function andreaniShipmentFromOrder(order) {
   };
 }
 
-function canPackAndreaniOrder(order) {
-  return order.status === "armado" &&
-    normalize(order.shippingCompany).includes("andreani") &&
-    /^\d+$/.test(String(order.storeOrderId || "").trim());
-}
-
 function andreaniCandidateOrders() {
-  return orders.filter(canPackAndreaniOrder)
-    .sort((left, right) => orderSortNumber(left) - orderSortNumber(right));
+  return operationalOrders().filter((order) =>
+    normalize(order.shippingCompany).includes("andreani") &&
+    ["preparacion", "armado"].includes(order.status)
+  ).sort((left, right) => orderSortNumber(left) - orderSortNumber(right));
 }
 
 function orderSortNumber(order) {
@@ -7683,11 +7680,11 @@ function openAndreaniLabelsDialog() {
   const selectedOrders = andreaniCandidateOrders();
 
   if (selectedOrders.length === 0) {
-    window.alert("No hay pedidos Andreani en Armado vinculados con Tienda Nube.");
+    window.alert("No hay pedidos Andreani en preparacion o armado para exportar.");
     return;
   }
 
-  andreaniDialogCount.textContent = `${selectedOrders.length} pedido(s) Andreani en Armado.`;
+  andreaniDialogCount.textContent = `${selectedOrders.length} pedido(s) Andreani listos para exportar.`;
   andreaniSelectList.innerHTML = selectedOrders.map((order) => {
     const label = order.internalOrderNumber || order.storeOrderNumber || order.id;
     const tn = order.storeOrderNumber ? `TN: ${order.storeOrderNumber}` : "Sin TN";
@@ -7737,6 +7734,14 @@ async function loadAndreaniPackingStatus(selectedOrders) {
       const checkbox = andreaniSelectList.querySelector(`input[type="checkbox"][value="${CSS.escape(order.id)}"]`);
       const status = andreaniSelectList.querySelector(`[data-andreani-pack-status="${CSS.escape(order.id)}"]`);
       if (!checkbox || !status || !andreaniDialog.open) return;
+      if (order.status !== "armado") {
+        status.textContent = "Debe estar en Armado para seleccionarse.";
+        continue;
+      }
+      if (!order.storeOrderId && !order.storeOrderNumber) {
+        status.textContent = "Sin pedido de Tienda Nube vinculado.";
+        continue;
+      }
       status.textContent = "Consultando empaquetado en Tienda Nube...";
       try {
         const query = new URLSearchParams();
@@ -7746,12 +7751,7 @@ async function loadAndreaniPackingStatus(selectedOrders) {
         const data = await response.json();
         if (!response.ok || !data.success) throw new Error(data.error || "No pude consultar Tienda Nube.");
         if (!andreaniDialog.open || !checkbox.isConnected) return;
-        if (data.isPacked) {
-          checkbox.checked = false;
-          checkbox.disabled = true;
-        } else if (!changed.has(order.id)) {
-          checkbox.checked = true;
-        }
+        if (!changed.has(order.id)) checkbox.checked = !data.isPacked;
         status.textContent = data.isPacked
           ? "Ya esta empaquetado en Tienda Nube."
           : "Pendiente de empaquetado en Tienda Nube.";
@@ -7776,15 +7776,44 @@ async function loadAndreaniPackingStatus(selectedOrders) {
 }
 
 function syncAndreaniSelectAllState() {
-  const boxes = [...andreaniSelectList.querySelectorAll('input[type="checkbox"]:enabled')];
+  const boxes = [...andreaniSelectList.querySelectorAll('input[type="checkbox"]')];
   andreaniSelectAll.checked = boxes.length > 0 && boxes.every((box) => box.checked);
   andreaniSelectAll.indeterminate = boxes.some((box) => box.checked) && !andreaniSelectAll.checked;
 }
 
+async function downloadAndreaniLabels(selectedOrders) {
+  if (!selectedOrders.length) {
+    window.alert("Selecciona al menos un pedido Andreani.");
+    return;
+  }
+
+  const shipments = selectedOrders.map(andreaniShipmentFromOrder);
+  const response = await fetch("api/andreani/labels", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ shipments })
+  });
+
+  if (!response.ok) {
+    window.alert("No se pudo generar el Excel de Andreani.");
+    return;
+  }
+
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `andreani-rotulos-${today()}.xlsx`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 async function packAndreaniOrders(selectedOrders) {
   if (packSelectedAndreani.disabled) return;
-  const linkedOrders = selectedOrders.filter(canPackAndreaniOrder);
-  const missing = selectedOrders.length - linkedOrders.length;
+  const linkedOrders = selectedOrders.filter((order) => String(order.storeOrderId || "").trim());
+  const missing = selectedOrders.filter((order) => !String(order.storeOrderId || "").trim());
   if (!selectedOrders.length) {
     window.alert("Selecciona al menos un pedido Andreani.");
     return false;
@@ -7829,7 +7858,7 @@ async function packAndreaniOrders(selectedOrders) {
     const failures = results.filter((result) => !result.success);
     const message = [
       successfulIds.size ? `${successfulIds.size} pedido(s) quedaron empaquetados en Tienda Nube.` : "No se pudo empaquetar ningun pedido.",
-      missing ? `${missing} pedido(s) no estaban habilitados para empaquetar.` : "",
+      missing.length ? `${missing.length} pedido(s) no estaban vinculados con Tienda Nube.` : "",
       ...failures.slice(0, 6).map((result) => {
         const order = linkedOrders.find((item) => String(item.storeOrderId) === String(result.orderId));
         return `${orderLabel(order || { id: result.orderId })}: ${result.error}`;
@@ -7837,7 +7866,7 @@ async function packAndreaniOrders(selectedOrders) {
       failures.length > 6 ? `y ${failures.length - 6} error(es) mas.` : ""
     ].filter(Boolean).join("\n");
     window.alert(message);
-    return successfulIds.size > 0 && failures.length === 0 && missing === 0;
+    return successfulIds.size > 0 && failures.length === 0 && missing.length === 0;
   } catch (error) {
     window.alert(`No pude marcar los pedidos como empaquetados: ${error.message}`);
     return false;
@@ -9204,7 +9233,7 @@ if (andreaniSelectAll) {
   andreaniSelectAll.addEventListener("change", () => {
     andreaniSelectAll.indeterminate = false;
     andreaniSelectList
-      .querySelectorAll('input[type="checkbox"]:enabled')
+      .querySelectorAll('input[type="checkbox"]')
       .forEach((box) => {
         box.checked = andreaniSelectAll.checked;
       });
@@ -9216,12 +9245,21 @@ if (andreaniSelectList) {
     syncAndreaniSelectAllState();
   });
 }
-if (packSelectedAndreani) {
-  packSelectedAndreani.addEventListener("click", async () => {
-    const selectedIds = [...andreaniSelectList.querySelectorAll('input[type="checkbox"]:checked:enabled')]
+if (downloadSelectedAndreani) {
+  downloadSelectedAndreani.addEventListener("click", async () => {
+    const selectedIds = [...andreaniSelectList.querySelectorAll('input[type="checkbox"]:checked')]
       .map((box) => box.value);
     const selectedOrders = andreaniCandidateOrders().filter((order) => selectedIds.includes(order.id));
-    if (await packAndreaniOrders(selectedOrders)) andreaniDialog.close();
+  await runButtonProcess(downloadSelectedAndreani, () => downloadAndreaniLabels(selectedOrders), "Preparando...");
+    if (selectedOrders.length) andreaniDialog.close();
+  });
+}
+if (packSelectedAndreani) {
+  packSelectedAndreani.addEventListener("click", async () => {
+    const selectedIds = [...andreaniSelectList.querySelectorAll('input[type="checkbox"]:checked')]
+      .map((box) => box.value);
+    const selectedOrders = andreaniCandidateOrders().filter((order) => selectedIds.includes(order.id));
+    await packAndreaniOrders(selectedOrders);
   });
 }
 if (closeFluxDialog) {

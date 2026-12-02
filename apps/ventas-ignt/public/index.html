@@ -181,7 +181,7 @@
           <button id="dtfFilter" class="filter" type="button">DTF</button>
           <button id="pickedFilter" class="filter" type="button">Con prendas dentro</button>
           <button id="pendingProducts" class="filter" type="button">Pendiente</button>
-          <button id="andreaniLabels" class="filter" type="button">Empaquetar Andreani</button>
+          <button id="andreaniLabels" class="filter" type="button">Rotulos Andreani</button>
           <button id="fluxShipments" class="filter" type="button">Enviar Flux</button>
           <button id="clearDispatched" class="filter danger" type="button">Limpiar despachados</button>
         </div>
@@ -191,21 +191,22 @@
       <dialog class="dialog andreani-dialog" id="andreaniDialog">
         <header>
           <div>
-            <h2>Empaquetar Andreani</h2>
-            <p id="andreaniDialogCount"></p>
+            <h2>Rotulos Andreani</h2>
+            <p id="andreaniDialogCount">Selecciona los pedidos para exportar.</p>
           </div>
           <button class="icon-button" type="button" id="closeAndreaniDialog" aria-label="Cerrar">x</button>
         </header>
         <div class="andreani-select-actions">
           <label class="checkline">
-            <input id="andreaniSelectAll" type="checkbox">
+            <input id="andreaniSelectAll" type="checkbox" checked>
             <span>Seleccionar todos</span>
           </label>
         </div>
         <div class="andreani-select-list" id="andreaniSelectList"></div>
         <footer>
           <button class="button" type="button" id="cancelAndreaniLabels">Cancelar</button>
-          <button class="button primary" type="button" id="packSelectedAndreani">Marcar como empaquetado</button>
+          <button class="button" type="button" id="packSelectedAndreani">Marcar como empaquetado</button>
+          <button class="button primary" type="button" id="downloadSelectedAndreani">Descargar seleccionados</button>
         </footer>
       </dialog>
 
@@ -963,6 +964,6 @@
       <img id="imagePreview" alt="Foto ampliada">
     </dialog>
 
-    <script src="app.js?v=20261202-03"></script>
+    <script src="app.js?v=20261202-04"></script>
   </body>
 </html>

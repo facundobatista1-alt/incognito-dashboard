@@ -7,6 +7,42 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { findStockPrendaDirect, patchStockQuantityAtomically } = require('./server').__ventasRowStorageTestHelpers;
 
+test('Andreani only sends selected, linked orders in Armado to packing; no Excel action', async () => {
+  const source = fs.readFileSync(path.join(__dirname, 'public/app.js'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, 'public/index.html'), 'utf8');
+  const selected = { id: 'selected', storeOrderId: '11', shippingCompany: 'Andreani', status: 'armado' };
+  const unselected = { ...selected, id: 'unselected', storeOrderId: '12' };
+  const other = [
+    { ...selected, id: 'flux', storeOrderId: '13', shippingCompany: 'Flux' },
+    { ...selected, id: 'preparing', storeOrderId: '14', status: 'preparacion' },
+    { ...selected, id: 'manual', storeOrderId: '' }
+  ];
+  const requests = [];
+  const context = vm.createContext({
+    orders: [selected, unselected, ...other], exchanges: [],
+    normalize: value => String(value || '').toLowerCase(),
+    packSelectedAndreani: { disabled: false, textContent: 'Pack' },
+    setButtonSaving() {}, touchOrder: order => order, save() {}, flushRemoteSaveNow() {},
+    andreaniSelectList: { querySelector: () => null },
+    CSS: { escape: value => value }, window: { alert() {} },
+    fetch: async (url, request) => {
+      requests.push([url, request.method, JSON.parse(request.body)]);
+      return { json: async () => ({ results: [{ orderId: '11', success: true }] }) };
+    }
+  });
+  vm.runInContext(
+    source.slice(source.indexOf('function canPackAndreaniOrder('), source.indexOf('function openAndreaniLabelsDialog(')) +
+    source.slice(source.indexOf('async function packAndreaniOrders('), source.indexOf('function fluxCandidateOrders(')),
+    context
+  );
+  assert.deepEqual(Array.from(context.andreaniCandidateOrders(), order => order.id), ['selected', 'unselected']);
+  await context.packAndreaniOrders([selected, ...other]);
+  assert.deepEqual(requests, [['api/tiendanube/orders/pack', 'POST', { orderIds: ['11'] }]]);
+  assert.ok(context.orders[0].tiendanubePackedAt);
+  assert.equal(context.orders[0].status, 'armado');
+  assert.doesNotMatch(html, /id="downloadSelectedAndreani"/);
+});
+
 test('A mixed order uses Incognito for each DTF shirt and IGNT for the jogger', async () => {
   for (const [sku, table, base] of [
     ['Rem-JD-01-Dtf', 'prendas', 'REM-CLAS-DTF'],

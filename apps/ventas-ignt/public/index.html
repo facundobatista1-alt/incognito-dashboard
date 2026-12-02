@@ -23,7 +23,7 @@
       :root[data-theme="dark"] { --primary: #2dd4bf; --primary-dark: #14b8a6; --primary-light: rgba(15, 118, 110, 0.25); }
       /* Version minima: sin DTF, estampadas, WhatsApp, Andreani, Flux, SharePoint ni mayorista. */
       [data-view="prendas-estampadas"], [data-view="whatsapp"],
-      #dtfFilter, #andreaniLabels, #fluxShipments, #uploadSharePointHistory, #importWholesaleLink { display: none !important; }
+      #dtfFilter, #fluxShipments, #uploadSharePointHistory, #importWholesaleLink { display: none !important; }
       .metric-products { background: linear-gradient(135deg, #0b3b37 0%, #0f766e 58%, #2dd4bf 100%) !important; }
     </style>
   </head>
@@ -181,7 +181,7 @@
           <button id="dtfFilter" class="filter" type="button">DTF</button>
           <button id="pickedFilter" class="filter" type="button">Con prendas dentro</button>
           <button id="pendingProducts" class="filter" type="button">Pendiente</button>
-          <button id="andreaniLabels" class="filter" type="button">Rotulos Andreani</button>
+          <button id="andreaniLabels" class="filter" type="button">Empaquetar Andreani</button>
           <button id="fluxShipments" class="filter" type="button">Enviar Flux</button>
           <button id="clearDispatched" class="filter danger" type="button">Limpiar despachados</button>
         </div>
@@ -191,22 +191,21 @@
       <dialog class="dialog andreani-dialog" id="andreaniDialog">
         <header>
           <div>
-            <h2>Rotulos Andreani</h2>
-            <p id="andreaniDialogCount">Selecciona los pedidos para exportar.</p>
+            <h2>Empaquetar Andreani</h2>
+            <p id="andreaniDialogCount"></p>
           </div>
           <button class="icon-button" type="button" id="closeAndreaniDialog" aria-label="Cerrar">x</button>
         </header>
         <div class="andreani-select-actions">
           <label class="checkline">
-            <input id="andreaniSelectAll" type="checkbox" checked>
+            <input id="andreaniSelectAll" type="checkbox">
             <span>Seleccionar todos</span>
           </label>
         </div>
         <div class="andreani-select-list" id="andreaniSelectList"></div>
         <footer>
           <button class="button" type="button" id="cancelAndreaniLabels">Cancelar</button>
-          <button class="button" type="button" id="packSelectedAndreani">Marcar como empaquetado</button>
-          <button class="button primary" type="button" id="downloadSelectedAndreani">Descargar seleccionados</button>
+          <button class="button primary" type="button" id="packSelectedAndreani">Marcar como empaquetado</button>
         </footer>
       </dialog>
 
@@ -964,6 +963,6 @@
       <img id="imagePreview" alt="Foto ampliada">
     </dialog>
 
-    <script src="app.js?v=20261202-02"></script>
+    <script src="app.js?v=20261202-03"></script>
   </body>
 </html>

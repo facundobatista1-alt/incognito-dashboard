@@ -70,7 +70,7 @@ const SHAREPOINT_DRIVE_ID = env.SHAREPOINT_DRIVE_ID || '';
 const SHAREPOINT_BACKUP_PATH = (env.SHAREPOINT_BACKUP_PATH || 'backup-historico-pedidos.xls').replace(/^\/+/, '');
 const SHAREPOINT_FULL_BACKUP_PATH = (env.SHAREPOINT_FULL_BACKUP_PATH || path.posix.join(path.posix.dirname(SHAREPOINT_BACKUP_PATH), 'backup-completo-incognito-ventas.json')).replace(/^\/+/, '');
 const SHAREPOINT_AUTO_BACKUP = String(env.SHAREPOINT_AUTO_BACKUP || '').toLowerCase() === 'true';
-// IGNT todavia no carga ventas en Contable: sin URL ni clave por defecto.
+// The shared Contable destination must be configured explicitly.
 const CONTABLE_SUPABASE_URL = (env.CONTABLE_SUPABASE_URL || '').replace(/\/$/, '');
 const CONTABLE_SUPABASE_KEY = env.CONTABLE_SUPABASE_SERVICE_ROLE_KEY || env.CONTABLE_SUPABASE_ANON_KEY || '';
 const SHAREPOINT_CONTABLE_BACKUP_PATH = (env.SHAREPOINT_CONTABLE_BACKUP_PATH || '').replace(/^\/+/, '');
@@ -4003,7 +4003,7 @@ function contableErrorSummary(data) {
 
 function contableSalesTransactionId(orderId) {
   const digest = crypto.createHash('sha256').update(String(orderId || '')).digest('hex').slice(0, 24);
-  return `ventas_${digest}`;
+  return `ventas_ignt_${digest}`;
 }
 
 function buildContableSalesTransaction(input = {}) {
@@ -4025,12 +4025,12 @@ function buildContableSalesTransaction(input = {}) {
   return {
     id: contableSalesTransactionId(orderId),
     fecha: date,
-    descripcion: String(input.customer || `Pedido ${internalNumber}`).trim(),
+    descripcion: `${String(input.customer || `Pedido ${internalNumber}`).trim()} IGNT`,
     cuenta: account,
     ingreso: amount,
     egreso: 0,
     categoria: 'Venta de producto',
-    nro_interno: internalNumber,
+    nro_interno: isFlux ? `IGNT-${internalNumber}` : internalNumber,
     pendiente: isFlux
   };
 }
@@ -4044,22 +4044,27 @@ function buildContableMpSalesTransactions(inputs = []) {
     const paymentId = String(input.paymentId || '').trim();
     const paymentMethod = normalizeText(input.paymentMethod);
     const isUalaBis = paymentMethod === 'uala bis';
-    const amount = isUalaBis ? Number(input.amount || 0) : 0;
+    const isMercadoPago = paymentMethod === 'mercado pago';
+    const grossAmount = Number(input.grossAmount || 0);
+    const amount = isUalaBis ? Number(input.amount || 0)
+      : roundMoney(grossAmount * (1 - tn.MP_FB_COMMISSION_RATE / 100));
     const date = String(input.date || '').slice(0, 10);
     if (!orderId) throw new Error('Falta identificar un pedido de Ventas.');
     if (!internalNumber) throw new Error('Falta el numero interno de un pago online.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`La fecha contable de la orden ${internalNumber} no es valida.`);
+    if (!isMercadoPago && !isUalaBis) throw new Error('Medio de pago online no reconocido.');
+    if (isMercadoPago && (!Number.isFinite(amount) || amount <= 0)) throw new Error(`Falta el total de Mercado Pago para la orden ${internalNumber}.`);
     if (isUalaBis && (!Number.isFinite(amount) || amount <= 0)) throw new Error(`Falta el importe acreditado de Uala Bis para la orden ${internalNumber}.`);
     return {
-      id: `ventas_${isUalaBis ? 'uala' : 'mp'}_${crypto.createHash('sha256').update(orderId).digest('hex').slice(0, 21)}`,
+      id: `ventas_ignt_${isUalaBis ? 'uala' : 'mp'}_${crypto.createHash('sha256').update(orderId).digest('hex').slice(0, 21)}`,
       fecha: date,
-      descripcion: `${customer || `Pedido ${internalNumber}`}${paymentId ? ` | ${paymentId}` : ''}`,
-      cuenta: isUalaBis ? 'Uala MV' : 'MP MV',
+      descripcion: `${customer || `Pedido ${internalNumber}`} IGNT${paymentId ? ` | ${paymentId}` : ''}`,
+      cuenta: isUalaBis ? 'Uala MV' : 'MP FB',
       ingreso: amount,
       egreso: 0,
       categoria: 'Venta de producto',
       nro_interno: internalNumber,
-      pendiente: !isUalaBis
+      pendiente: false
     };
   });
 }

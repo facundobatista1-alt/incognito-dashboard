@@ -1926,9 +1926,8 @@ async function approveOrder(id) {
   }
 }
 
-// Ventas IGNT todavia no carga ventas en Contable: aprobar no pide carga contable.
-function shouldCreateAccountingSale(_order = {}) {
-  return false;
+function shouldCreateAccountingSale(order = {}) {
+  return normalize(order.paymentMethod) === "abonar al recibir" && !order.accountingSyncedAt;
 }
 
 function accountingSaleInfo(order = {}) {
@@ -7978,6 +7977,7 @@ function mpReviewAccountingRow(order) {
     date,
     paymentId: String(order.paymentGatewayId || order.gatewayId || "").trim(),
     paymentMethod,
+    grossAmount,
     amount
   };
 }

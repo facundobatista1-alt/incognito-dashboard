@@ -15,7 +15,8 @@ const env = require('./ignt-env');
 const https = require('https');
 
 // ── Tasas de comisión por cuenta (igual que en app.js) ────────────────────────
-const COMMISSION = { FB: 9.8, MV: 9.8, 'Uala MV': 5.929, EG: 0, AD: 0, Flux: 0 };
+const MP_FB_COMMISSION_RATE = 9.8;
+const COMMISSION = { FB: MP_FB_COMMISSION_RATE, MV: 9.8, 'Uala MV': 5.929, EG: 0, AD: 0, Flux: 0 };
 
 // ── Envíos equivalentes a "Flux" (moto / mensajería local) ───────────────────
 const FLUX_KEYWORDS = ['flux', 'moto', 'mensajeria local', 'mensajero', 'motoboy', 'local'];
@@ -1007,8 +1008,10 @@ function normalizeOrder(tnOrder, accountSettings = { mercadoPago: 'FB', transfer
   );
 
   // ── 3. Detectar empresa de envío ─────────────────────────────────────────────
-  const shippingCompany = detectShippingCompany(tnOrder);
+  const detectedShippingCompany = detectShippingCompany(tnOrder);
   const shippingOption = firstNonEmpty(tnOrder.shipping_option, tnOrder.shipping_carrier_name);
+  const isAgreedDelivery = [detectedShippingCompany, shippingOption].some(value => /\bconvenir\b/.test(normalize(value)));
+  const shippingCompany = paymentMethod === 'Abonar al recibir' && isAgreedDelivery ? 'Flux' : detectedShippingCompany;
   const shippingPickupDetails = extractPickupDetails(tnOrder);
 
   // ── 4. Aplicar reglas de importación ────────────────────────────────────────
@@ -1214,6 +1217,7 @@ async function fetchAndNormalizeOrderByNumber(storeOrderNumber, accountSettings)
 
 
 module.exports = {
+  MP_FB_COMMISSION_RATE,
   exchangeCode,
   fetchOrders,
   fetchOrderTracking,

@@ -1961,10 +1961,10 @@ function parsearLote() {
     const noEncontrados = [];
 
     for (const line of lines) {
-        // Extract nro: first token of digits
-        const nroMatch = line.match(/^(\d+)/);
+        // IGNT and Incognito can have the same internal order number.
+        const nroMatch = line.match(/^((?:IGNT-)?\d+)(?![\w-])/i);
         if (!nroMatch) continue;
-        const nro = nroMatch[1];
+        const nro = nroMatch[1].toUpperCase();
 
         // Extract monto: digits, dots, commas after optional $
         const montoMatch = line.match(/\$?\s*([\d.,]+)\s*$/);

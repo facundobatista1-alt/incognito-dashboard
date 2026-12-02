@@ -8,12 +8,14 @@
 //   - Tiendanube IGNT: IGNT_TIENDANUBE_STORE_ID / _ACCESS_TOKEN / _CLIENT_ID /
 //     _CLIENT_SECRET.
 //   - Flux usa la misma cuenta y configuracion que Ventas Incognito.
+//   - Los movimientos de ventas se registran en el Contable compartido.
 //   - Cualquier otra integracion (WhatsApp, Kommo, Mercado Pago,
-//     SharePoint, Contable...) queda apagada hasta cargarla con prefijo
+//     SharePoint...) queda apagada hasta cargarla con prefijo
 //     IGNT_VENTAS_ (ej. IGNT_VENTAS_MERCADOPAGO_ACCESS_TOKEN). Asi nunca
 //     usa por accidente las credenciales de Incognito.
 
-const COMPARTIDAS = ['PORT', 'VENTAS_APP_PASSWORD', 'APP_SESSION_SECRET', 'VENTAS_SUPABASE_URL', 'VENTAS_SUPABASE_SERVICE_ROLE_KEY'];
+const COMPARTIDAS = ['PORT', 'VENTAS_APP_PASSWORD', 'APP_SESSION_SECRET', 'VENTAS_SUPABASE_URL', 'VENTAS_SUPABASE_SERVICE_ROLE_KEY',
+  'CONTABLE_SUPABASE_URL', 'CONTABLE_SUPABASE_SERVICE_ROLE_KEY', 'CONTABLE_SUPABASE_ANON_KEY'];
 
 const FLUX_COMPARTIDAS = [
   'FLUX_API_URL', 'FLUX_EXTERNAL_API_URL', 'FLUX_API_TOKEN',

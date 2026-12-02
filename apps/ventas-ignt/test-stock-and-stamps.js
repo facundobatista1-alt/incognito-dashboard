@@ -5,7 +5,43 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { findStockPrendaDirect, patchStockQuantityAtomically } = require('./server').__ventasRowStorageTestHelpers;
+const appServer = require('./server');
+const { findStockPrendaDirect, patchStockQuantityAtomically } = appServer.__ventasRowStorageTestHelpers;
+
+test('IGNT loads the shared Contable and sends net Mercado Pago to MP FB on order 1', () => {
+  const { buildEnv } = require('./ignt-env');
+  const env = buildEnv({ CONTABLE_SUPABASE_URL: 'https://contable.test', CONTABLE_SUPABASE_SERVICE_ROLE_KEY: 'test' });
+  assert.equal(env.CONTABLE_SUPABASE_URL, 'https://contable.test');
+  assert.equal(env.CONTABLE_SUPABASE_SERVICE_ROLE_KEY, 'test');
+  const input = {
+    orderId: 'ignt-test', internalNumber: '1', customer: 'Cliente de prueba',
+    paymentMethod: 'Mercado Pago', grossAmount: 35000, date: '2026-12-02', paymentId: '123456'
+  };
+  const [row] = appServer.locals.buildContableMpSalesTransactions([input]);
+  assert.equal(row.cuenta, 'MP FB');
+  assert.equal(row.nro_interno, '1');
+  assert.equal(row.ingreso, 31570);
+  assert.equal(row.pendiente, false);
+  assert.equal(row.descripcion, 'Cliente de prueba IGNT | 123456');
+  assert.match(row.id, /^ventas_ignt_mp_/);
+  assert.equal(appServer.locals.buildContableMpSalesTransactions([input])[0].id, row.id);
+  assert.throws(() => appServer.locals.buildContableMpSalesTransactions([{ ...input, grossAmount: 0 }]), /Falta el total/);
+});
+
+test('A convenir routes to pending Flux only when the payment is cash on delivery', () => {
+  const tn = require('./tiendanube');
+  const raw = { id: 99, number: 11, shipping_option: 'Envio a convenir', payment_method: 'cash_on_delivery' };
+  assert.equal(tn.normalizeOrder(raw).shippingCompany, 'Flux');
+  assert.equal(tn.normalizeOrder({ ...raw, payment_method: 'bank_transfer' }).shippingCompany, 'Envio a convenir');
+  const row = appServer.locals.buildContableSalesTransaction({
+    orderId: 'flux-test', internalNumber: '1', paymentMethod: 'Abonar al recibir', date: '2026-12-02'
+  });
+  assert.equal(row.cuenta, 'Flux');
+  assert.equal(row.pendiente, true);
+  assert.equal(row.ingreso, 0);
+  assert.equal(row.nro_interno, 'IGNT-1');
+  assert.match(row.id, /^ventas_ignt_/);
+});
 
 test('IGNT shares Flux configuration without sharing the Incognito store or WhatsApp', () => {
   const { buildEnv } = require('./ignt-env');

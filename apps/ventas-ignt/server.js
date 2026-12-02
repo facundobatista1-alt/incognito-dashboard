@@ -2862,7 +2862,7 @@ function supabaseStockSelect() {
 function sharedDtfShirtStockSku(value) {
   const sku = compactStockSku(value);
   if (!sku.endsWith('dtf')) return '';
-  if (sku.startsWith('rem')) return 'REM-CLAS-DTF';
+  if (sku.startsWith('rem') || /^clas[-_\s]+.+[-_\s]+dtf$/i.test(String(value || '').trim())) return 'REM-CLAS-DTF';
   if (sku.startsWith('over')) return 'OVER-CLAS-DTF';
   return '';
 }

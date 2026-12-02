@@ -10,6 +10,7 @@ const { findStockPrendaDirect, patchStockQuantityAtomically } = require('./serve
 test('A mixed order uses Incognito for each DTF shirt and IGNT for the jogger', async () => {
   for (const [sku, table, base] of [
     ['Rem-JD-01-Dtf', 'prendas', 'REM-CLAS-DTF'],
+    ['Clas-JD-01-Dtf', 'prendas', 'REM-CLAS-DTF'],
     ['Over-IG-01-DTF', 'prendas', 'OVER-CLAS-DTF'],
     ['Jog-Sastrero', 'prendas_ignt', 'Jog-Sastrero']
   ]) {
@@ -46,9 +47,17 @@ test('A missing shared shirt never falls back to IGNT or a different SKU', async
   assert.equal(calls, 1);
 });
 
+test('IGNT groups CLAS DTF as classic shirts in the pending list', () => {
+  const source = fs.readFileSync(path.join(__dirname, 'public/app.js'), 'utf8');
+  const context = vm.createContext({ normalize: value => String(value || '').trim().toLowerCase() });
+  vm.runInContext(source.slice(source.indexOf('function pendingProductKey('), source.indexOf('function canonicalPendingText(')), context);
+  assert.equal(context.pendingProductLabel({ sku: 'Clas-JD-01-Dtf' }), 'Remeras DTF');
+  assert.equal(context.pendingProductKey({ sku: 'Clas-JD-01-3D' }), 'clas-jd-01-3d');
+});
+
 test('FB/MV assignment, switch and undo persist the item and its counter movement together', async () => {
   const source = fs.readFileSync(path.join(__dirname, 'public/app.js'), 'utf8');
-  let order = { id: 'joana-test', items: [{ sku: 'Rem-IG-01-DTF', quantity: 2 }, { sku: 'Jog-Sastrero', quantity: 1 }] };
+  let order = { id: 'joana-test', items: [{ sku: 'Clas-IG-01-DTF', quantity: 2 }, { sku: 'Jog-Sastrero', quantity: 1 }] };
   const context = vm.createContext({
     stampCounterEvents: [],
     findOperationalOrder: () => order,
@@ -79,6 +88,7 @@ test('FB/MV assignment, switch and undo persist the item and its counter movemen
   ]) {
     assert.equal(await context.setDetailItemPrintOwner(order.id, 0, owner), true);
     assert.equal(order.items[0].printOwner, expected);
+    assert.equal(order.items[0].sku, 'Clas-IG-01-DTF');
     assert.deepEqual({ ...context.printStampCounts() }, counts);
   }
   assert.equal(await context.setDetailItemPrintOwner(order.id, 1, 'FB'), false);

@@ -7977,7 +7977,6 @@ function mpReviewAccountingRow(order) {
     date,
     paymentId: String(order.paymentGatewayId || order.gatewayId || "").trim(),
     paymentMethod,
-    grossAmount,
     amount
   };
 }

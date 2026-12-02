@@ -15,8 +15,7 @@ const env = require('./ignt-env');
 const https = require('https');
 
 // ── Tasas de comisión por cuenta (igual que en app.js) ────────────────────────
-const MP_FB_COMMISSION_RATE = 9.8;
-const COMMISSION = { FB: MP_FB_COMMISSION_RATE, MV: 9.8, 'Uala MV': 5.929, EG: 0, AD: 0, Flux: 0 };
+const COMMISSION = { FB: 9.8, MV: 9.8, 'Uala MV': 5.929, EG: 0, AD: 0, Flux: 0 };
 
 // ── Envíos equivalentes a "Flux" (moto / mensajería local) ───────────────────
 const FLUX_KEYWORDS = ['flux', 'moto', 'mensajeria local', 'mensajero', 'motoboy', 'local'];
@@ -1217,7 +1216,6 @@ async function fetchAndNormalizeOrderByNumber(storeOrderNumber, accountSettings)
 
 
 module.exports = {
-  MP_FB_COMMISSION_RATE,
   exchangeCode,
   fetchOrders,
   fetchOrderTracking,

@@ -8,24 +8,28 @@ const vm = require('node:vm');
 const appServer = require('./server');
 const { findStockPrendaDirect, patchStockQuantityAtomically } = appServer.__ventasRowStorageTestHelpers;
 
-test('IGNT loads the shared Contable and sends net Mercado Pago to MP FB on order 1', () => {
+test('IGNT records Mercado Pago in MP FB pending release with a consultable payment ID', () => {
   const { buildEnv } = require('./ignt-env');
   const env = buildEnv({ CONTABLE_SUPABASE_URL: 'https://contable.test', CONTABLE_SUPABASE_SERVICE_ROLE_KEY: 'test' });
   assert.equal(env.CONTABLE_SUPABASE_URL, 'https://contable.test');
   assert.equal(env.CONTABLE_SUPABASE_SERVICE_ROLE_KEY, 'test');
   const input = {
     orderId: 'ignt-test', internalNumber: '1', customer: 'Cliente de prueba',
-    paymentMethod: 'Mercado Pago', grossAmount: 35000, date: '2026-12-02', paymentId: '123456'
+    paymentMethod: 'Mercado Pago', grossAmount: 54099, date: '2026-12-02', paymentId: '123456789'
   };
   const [row] = appServer.locals.buildContableMpSalesTransactions([input]);
   assert.equal(row.cuenta, 'MP FB');
   assert.equal(row.nro_interno, '1');
-  assert.equal(row.ingreso, 31570);
-  assert.equal(row.pendiente, false);
-  assert.equal(row.descripcion, 'Cliente de prueba IGNT | 123456');
+  assert.equal(row.ingreso, 0);
+  assert.equal(row.pendiente, true);
+  assert.equal(row.descripcion, 'Cliente de prueba IGNT | 123456789');
   assert.match(row.id, /^ventas_ignt_mp_/);
   assert.equal(appServer.locals.buildContableMpSalesTransactions([input])[0].id, row.id);
-  assert.throws(() => appServer.locals.buildContableMpSalesTransactions([{ ...input, grossAmount: 0 }]), /Falta el total/);
+  assert.throws(() => appServer.locals.buildContableMpSalesTransactions([{ ...input, paymentId: '' }]), /Falta el ID de pago/);
+  const contable = fs.readFileSync(path.join(__dirname, '../contable/public/index.html'), 'utf8');
+  const context = vm.createContext({ stripCashMeta: value => value });
+  vm.runInContext(contable.slice(contable.indexOf('function parseTxIdMP('), contable.indexOf('function getMpReleaseApiUrl(')), context);
+  assert.equal(context.parseTxIdMP(row.descripcion).txId, '123456789');
 });
 
 test('A convenir routes to pending Flux only when the payment is cash on delivery', () => {

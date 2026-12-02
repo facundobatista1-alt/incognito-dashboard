@@ -4045,15 +4045,13 @@ function buildContableMpSalesTransactions(inputs = []) {
     const paymentMethod = normalizeText(input.paymentMethod);
     const isUalaBis = paymentMethod === 'uala bis';
     const isMercadoPago = paymentMethod === 'mercado pago';
-    const grossAmount = Number(input.grossAmount || 0);
-    const amount = isUalaBis ? Number(input.amount || 0)
-      : roundMoney(grossAmount * (1 - tn.MP_FB_COMMISSION_RATE / 100));
+    const amount = isUalaBis ? Number(input.amount || 0) : 0;
     const date = String(input.date || '').slice(0, 10);
     if (!orderId) throw new Error('Falta identificar un pedido de Ventas.');
     if (!internalNumber) throw new Error('Falta el numero interno de un pago online.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`La fecha contable de la orden ${internalNumber} no es valida.`);
     if (!isMercadoPago && !isUalaBis) throw new Error('Medio de pago online no reconocido.');
-    if (isMercadoPago && (!Number.isFinite(amount) || amount <= 0)) throw new Error(`Falta el total de Mercado Pago para la orden ${internalNumber}.`);
+    if (isMercadoPago && !/^\d{8,}$/.test(paymentId)) throw new Error(`Falta el ID de pago de Mercado Pago para la orden ${internalNumber}.`);
     if (isUalaBis && (!Number.isFinite(amount) || amount <= 0)) throw new Error(`Falta el importe acreditado de Uala Bis para la orden ${internalNumber}.`);
     return {
       id: `ventas_ignt_${isUalaBis ? 'uala' : 'mp'}_${crypto.createHash('sha256').update(orderId).digest('hex').slice(0, 21)}`,
@@ -4064,7 +4062,7 @@ function buildContableMpSalesTransactions(inputs = []) {
       egreso: 0,
       categoria: 'Venta de producto',
       nro_interno: internalNumber,
-      pendiente: false
+      pendiente: isMercadoPago
     };
   });
 }
@@ -4102,7 +4100,7 @@ app.post('/api/contable/mp-sales', async (req, res) => {
     const transactions = buildContableMpSalesTransactions(req.body?.orders);
     const result = await callContableSupabase('transactions?on_conflict=id', {
       method: 'POST',
-      headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+      headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
       body: JSON.stringify(transactions),
       retries: 1
     });

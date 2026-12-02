@@ -7,12 +7,19 @@
 //     proyecto Supabase (VENTAS_SUPABASE_*), pero con tablas propias.
 //   - Tiendanube IGNT: IGNT_TIENDANUBE_STORE_ID / _ACCESS_TOKEN / _CLIENT_ID /
 //     _CLIENT_SECRET.
-//   - Cualquier otra integracion (WhatsApp, Kommo, Flux, Mercado Pago,
+//   - Flux usa la misma cuenta y configuracion que Ventas Incognito.
+//   - Cualquier otra integracion (WhatsApp, Kommo, Mercado Pago,
 //     SharePoint, Contable...) queda apagada hasta cargarla con prefijo
 //     IGNT_VENTAS_ (ej. IGNT_VENTAS_MERCADOPAGO_ACCESS_TOKEN). Asi nunca
 //     usa por accidente las credenciales de Incognito.
 
 const COMPARTIDAS = ['PORT', 'VENTAS_APP_PASSWORD', 'APP_SESSION_SECRET', 'VENTAS_SUPABASE_URL', 'VENTAS_SUPABASE_SERVICE_ROLE_KEY'];
+
+const FLUX_COMPARTIDAS = [
+  'FLUX_API_URL', 'FLUX_EXTERNAL_API_URL', 'FLUX_API_TOKEN',
+  'FLUX_COMPANY_TOKEN', 'FLUX_EMPRESA_TOKEN', 'FLUX_COMPANY_ID', 'FLUX_ID_EMPRESA',
+  'FLUX_REQUEST_TIMEOUT_MS', 'FLUX_INSERT_CONCURRENCY', 'FLUX_INSERT_RETRIES'
+];
 
 // Fijas: tablas y almacenamiento propios de IGNT. No se pueden pisar.
 const FIJAS = {
@@ -31,6 +38,10 @@ function buildEnv(source = process.env) {
   }
   for (const [key, value] of Object.entries(source)) {
     if (key.startsWith('IGNT_VENTAS_')) env[key.slice('IGNT_VENTAS_'.length)] = value;
+  }
+  for (const key of FLUX_COMPARTIDAS) {
+    if (source[key] !== undefined) env[key] = source[key];
+    else delete env[key];
   }
   const tiendanube = {
     TIENDANUBE_STORE_ID: source.IGNT_TIENDANUBE_STORE_ID,

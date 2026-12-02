@@ -7,6 +7,65 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { findStockPrendaDirect, patchStockQuantityAtomically } = require('./server').__ventasRowStorageTestHelpers;
 
+test('IGNT shares Flux configuration without sharing the Incognito store or WhatsApp', () => {
+  const { buildEnv } = require('./ignt-env');
+  const env = buildEnv({
+    FLUX_API_TOKEN: 'shared', FLUX_EMPRESA_TOKEN: 'company', FLUX_ID_EMPRESA: '7',
+    IGNT_VENTAS_FLUX_API_TOKEN: 'ignored', IGNT_VENTAS_FLUX_COMPANY_ID: 'ignored',
+    TIENDANUBE_STORE_ID: '88', IGNT_TIENDANUBE_STORE_ID: '77',
+    WHATSAPP_ACCESS_TOKEN: 'private'
+  });
+  assert.equal(env.FLUX_API_TOKEN, 'shared');
+  assert.equal(env.FLUX_EMPRESA_TOKEN, 'company');
+  assert.equal(env.FLUX_ID_EMPRESA, '7');
+  assert.equal(env.FLUX_COMPANY_ID, undefined);
+  assert.equal(env.TIENDANUBE_STORE_ID, '77');
+  assert.equal(env.WHATSAPP_ACCESS_TOKEN, undefined);
+});
+
+test('Flux receives a distinct IGNT reference, local phone and the original destination and collection', () => {
+  const app = fs.readFileSync(path.join(__dirname, 'public/app.js'), 'utf8');
+  const server = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const context = vm.createContext({
+    normalize: input => String(input || '').toLowerCase(),
+    splitStreetAndNumber: order => order.shippingAddress,
+    correctedFluxLocality: order => order.shippingAddress.city,
+    orderItems: order => order.items,
+    moneyValue: value => Number(value || 0),
+    fluxIsReverseLogistics: () => false,
+    logisticsOrderNotes: () => 'Nota del pedido',
+    fluxPostalCode: () => '1614', fluxProvince: () => 'Buenos Aires',
+    formatFluxDate: () => '02/12/2026',
+    firstNonEmpty: (...values) => values.find(value => value !== '' && value != null) ?? '',
+    fluxDateForExternalApi: value => value,
+    FLUX_API_TOKEN: 'mock', FLUX_COMPANY_ID: '7'
+  });
+  vm.runInContext(
+    app.slice(app.indexOf('function fluxShipmentFromOrder('), app.indexOf('async function sendFluxShipments(')) +
+    server.slice(server.indexOf('function igntFluxShipment('), server.indexOf('async function callFluxExternalApi(')),
+    context
+  );
+  const order = {
+    id: 'local', internalOrderNumber: '12', storeOrderId: '345', paymentMethod: 'Abonar al recibir',
+    items: [{ salePrice: 13000, quantity: 2 }], shippingValue: 4000,
+    customer: 'Cliente IGNT', customerPhone: '+54 9 11 5555-0100',
+    shippingAddress: { street: 'Calle', number: '15', city: 'Villa de Mayo' }
+  };
+  const shipment = context.igntFluxShipment(context.fluxShipmentFromOrder(order));
+  const payload = context.fluxExternalShipmentPayload(shipment);
+  assert.equal(shipment.localOrderId, undefined);
+  assert.equal(shipment.idenvio, 'IGNT-12');
+  assert.equal(context.igntFluxShipment(shipment).id_venta, 'IGNT-12');
+  assert.equal(payload.tracking_number, 'IGNT-12');
+  assert.equal(payload.id_venta, 'IGNT-12');
+  assert.equal(payload.destination_receiver_name, 'Cliente IGNT');
+  assert.equal(payload.destination_receiver_phone, '1155550100');
+  assert.equal(payload.enviosDireccionesDestino.localidad, 'Villa de Mayo');
+  assert.equal(payload.envioscobranza.valor, 30000);
+  const paid = context.igntFluxShipment(context.fluxShipmentFromOrder({ ...order, paymentMethod: 'Mercado Pago' }));
+  assert.equal(context.fluxExternalShipmentPayload(paid).envioscobranza, undefined);
+});
+
 test('A mixed order uses Incognito for each DTF shirt and IGNT for the jogger', async () => {
   for (const [sku, table, base] of [
     ['Rem-JD-01-Dtf', 'prendas', 'REM-CLAS-DTF'],

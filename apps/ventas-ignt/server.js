@@ -2352,6 +2352,26 @@ function buildWhatsappTemplatePayload({ to, type, trackingUrl, customerName, ord
   };
 }
 
+function igntFluxShipment({ localOrderId, ...shipment }) {
+  const id = String(firstNonEmpty(shipment.shipment_id, shipment.id_venta, shipment.idenvio)).trim();
+  if (!id) throw Object.assign(new Error('Falta la referencia del pedido para Flux.'), { statusCode: 400 });
+  const reference = `IGNT-${id.replace(/^ignt-/i, '')}`;
+  let phone = String(shipment.telefono || shipment.destination_receiver_phone || '').replace(/\D/g, '');
+  if (phone.startsWith('00')) phone = phone.slice(2);
+  if (phone.startsWith('549') && phone.length > 10) phone = phone.slice(3);
+  else if (phone.startsWith('54') && phone.length > 10) phone = phone.slice(2);
+  phone = phone.replace(/^0/, '');
+  return {
+    ...shipment,
+    shipment_id: reference,
+    id_venta: reference,
+    idenvio: reference,
+    tracking_number: reference,
+    telefono: phone,
+    destination_receiver_phone: phone
+  };
+}
+
 function fluxExternalShipmentPayload(shipment = {}) {
   const idVenta = String(shipment.shipment_id || shipment.id_venta || shipment.idenvio || '').replace(/^ventas-/i, '');
   const trackingSource = String(firstNonEmpty(shipment.tracking_number, shipment.tracking, shipment.trackingNumber, shipment.Tracking, idVenta)).trim();
@@ -6028,8 +6048,8 @@ app.post('/api/flux/shipments', async (req, res) => {
     return res.status(400).json({ success: false, error: 'No hay envios Flux para enviar.' });
   }
 
-  const payload = shipments.map(({ localOrderId, ...shipment }) => shipment);
   try {
+    const payload = shipments.map(igntFluxShipment);
     const result = fluxExternalEnabled()
       ? await insertFluxExternalShipments(payload)
       : await callFluxApi('insert', payload);

@@ -4702,7 +4702,7 @@ function orderContactWhatsappUrl(order) {
   const customer = String(order.customer || "").trim();
   const storeOrderNumber = String(order.storeOrderNumber || "").trim().replace(/^#\s*/, "");
   if (!phone || !customer || !storeOrderNumber) return "";
-  const message = `Hola ${customer}, te escribo en relaci\u00f3n a tu pedido n\u00ba${storeOrderNumber} en Bless Store`;
+  const message = `Hola ${customer}, te escribo en relaci\u00f3n a tu pedido n\u00ba${storeOrderNumber} en IGNT`;
   return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 }
 

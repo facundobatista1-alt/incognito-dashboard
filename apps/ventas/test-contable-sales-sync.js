@@ -140,7 +140,7 @@ test('Los cambios descuentan y restauran stock con la misma proteccion que los p
 test('Los cambios despachados con stock pendiente ofrecen una reparacion idempotente', () => {
   const source = fs.readFileSync(path.join(__dirname, 'public/app.js'), 'utf8');
   const repairBlock = source.slice(source.indexOf('function canRepairDispatchedExchangeStock('), source.indexOf('function mergeStockDeductedItems('));
-  const renderBlock = source.slice(source.indexOf('function renderOrder(order)'), source.indexOf('function renderConfirmationWhatsappButton('));
+  const renderBlock = source.slice(source.indexOf('function renderOrder(order)'), source.indexOf('function renderOrderContactWhatsapp('));
   assert.match(repairBlock, /order\.status === "despachado"/);
   assert.match(repairBlock, /order\.recordType === "exchange" \|\| order\.isExchange/);
   assert.match(repairBlock, /decrementDetailItemStock\(\{ \.\.\.currentOrder, items \}, item, index\)/);

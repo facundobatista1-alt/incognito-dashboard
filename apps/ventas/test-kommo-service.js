@@ -464,10 +464,10 @@ test('fallback por canal de Kommo aplica a botones individuales y masivos compat
   assert.doesNotMatch(serverJs, /if \(!isManualWhatsappTabRequest\(input\)\) return false/);
 });
 
-test('boton de preparacion muestra el motor real del envio', () => {
+test('los botones de A definir y Preparacion no llaman al bot', () => {
   const appJs = fs.readFileSync(require.resolve('./public/app.js'), 'utf8');
   assert.match(appJs, /window\.alert\(whatsappSendSuccessMessage\(data, payload\)\)/);
-  assert.match(appJs, /whatsappOrderContactEngine:\s*data\.engine/);
+  assert.doesNotMatch(appJs, /sendConfirmationWhatsapp|data-send-confirmation-whatsapp/);
   assert.doesNotMatch(appJs, /window\.alert\("Lanzamiento solicitado a Kommo\."\)/);
 });
 

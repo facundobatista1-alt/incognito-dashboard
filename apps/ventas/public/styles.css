@@ -951,6 +951,10 @@ button.is-saving {
   background: #dcfce7;
 }
 
+a.pending-whatsapp-action {
+  text-decoration: none;
+}
+
 .pending-whatsapp-action.sent {
   background: #fef3c7;
   border-color: #f59e0b;

@@ -8,8 +8,9 @@ const vm = require('node:vm');
 const appServer = require('./server');
 const { findStockPrendaDirect, patchStockQuantityAtomically } = appServer.__ventasRowStorageTestHelpers;
 
-test('A definir y Preparacion abren el mismo mensaje manual de WhatsApp, sin Kommo', () => {
-  const source = fs.readFileSync(path.join(__dirname, 'public/app.js'), 'utf8');
+for (const [appName, brand] of [['ventas', 'Bless Store'], ['ventas-ignt', 'IGNT']]) {
+test(`A definir y Preparacion en ${appName} abren WhatsApp manual con la marca correcta`, () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', appName, 'public/app.js'), 'utf8');
   const context = vm.createContext({ escapeHtml: value => value });
   for (const [start, end] of [
     ['function renderOrderContactWhatsapp(', 'function isPayOnDeliveryAndreani('],
@@ -20,7 +21,7 @@ test('A definir y Preparacion abren el mismo mensaje manual de WhatsApp, sin Kom
     storeOrderNumber: '11023', internalOrderNumber: '9', customerPhone: '11 5555-0100' };
   const url = new URL(context.orderContactWhatsappUrl(order));
   assert.equal(url.origin + url.pathname, 'https://wa.me/5491155550100');
-  assert.equal(url.searchParams.get('text'), 'Hola Leonel Alvarez Tolosa, te escribo en relaci\u00f3n a tu pedido n\u00ba11023 en Bless Store');
+  assert.equal(url.searchParams.get('text'), `Hola Leonel Alvarez Tolosa, te escribo en relaci\u00f3n a tu pedido n\u00ba11023 en ${brand}`);
   const html = context.renderOrderContactWhatsapp(order);
   assert.match(html, /href="https:\/\/wa\.me\//);
   assert.doesNotMatch(html, /data-send-confirmation-whatsapp/);
@@ -29,6 +30,7 @@ test('A definir y Preparacion abren el mismo mensaje manual de WhatsApp, sin Kom
   assert.equal(context.renderOrderContactWhatsapp({ ...order, status: 'despachado' }), '');
   assert.doesNotMatch(source, /sendConfirmationWhatsapp|data-send-confirmation-whatsapp/);
 });
+}
 
 test('IGNT records Mercado Pago in MP FB pending release with a consultable payment ID', () => {
   const { buildEnv } = require('./ignt-env');

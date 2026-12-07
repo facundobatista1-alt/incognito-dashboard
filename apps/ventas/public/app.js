@@ -3661,7 +3661,7 @@ function orderSortTime(order) {
 }
 
 function renderPendingOrder(order) {
-  const confirmationButton = renderConfirmationWhatsappButton(order);
+  const confirmationButton = renderOrderContactWhatsapp(order);
   const cardClass = orderCardClass(order, "wide");
   return `
     <article class="${cardClass}" data-detail="${order.id}">
@@ -3702,7 +3702,7 @@ function renderOrder(order) {
   const actionsCount = [deleteButton, stockRepairButton, editButton, ...actionButtons].filter(Boolean).length;
   const actionsClass = actionsCount === 1 ? "single" : actionsCount === 3 ? "three" : "";
   const cardClass = orderCardClass(order);
-  const confirmationButton = renderConfirmationWhatsappButton(order);
+  const confirmationButton = renderOrderContactWhatsapp(order);
   return `
     <article class="${cardClass}" data-detail="${order.id}">
       ${confirmationButton}
@@ -3718,10 +3718,10 @@ function renderOrder(order) {
   `;
 }
 
-function renderConfirmationWhatsappButton(order) {
-  if (!canSendConfirmationWhatsapp(order)) return "";
-  const sentAt = order.status === "preparacion" ? order.whatsappOrderContactSentAt : order.whatsappConfirmationSentAt;
-  return `<button class="pending-whatsapp-action ${sentAt ? "sent" : ""}" type="button" data-send-confirmation-whatsapp="${order.id}">${sentAt ? "Reenviar WhatsApp" : "Enviar WhatsApp"}</button>`;
+function renderOrderContactWhatsapp(order) {
+  if (!["definir", "preparacion"].includes(order.status)) return "";
+  const url = orderContactWhatsappUrl(order);
+  return url ? `<a class="pending-whatsapp-action" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Enviar WhatsApp</a>` : "";
 }
 
 function isPayOnDeliveryAndreani(order) {
@@ -4687,12 +4687,13 @@ function buildWhatsappUrl(order) {
   return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 }
 
-function canSendConfirmationWhatsapp(order) {
-  if (!whatsappPhoneNumber(order.customerPhone)) return false;
-  if (order.status === "definir") {
-    return normalize(order.paymentMethod) === "abonar al recibir";
-  }
-  return order.status === "preparacion";
+function orderContactWhatsappUrl(order) {
+  const phone = whatsappPhoneNumber(order.customerPhone);
+  const customer = String(order.customer || "").trim();
+  const storeOrderNumber = String(order.storeOrderNumber || "").trim().replace(/^#\s*/, "");
+  if (!phone || !customer || !storeOrderNumber) return "";
+  const message = `Hola ${customer}, te escribo en relaci\u00f3n a tu pedido n\u00ba${storeOrderNumber} en Bless Store`;
+  return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 }
 
 function confirmationOrderNumber(order) {
@@ -4711,77 +4712,6 @@ function whatsappOrderPayloadContext(order = {}) {
     fluxCollectAmount: order.fluxCollectAmount || "",
     shippingCompany: order.shippingCompany || ""
   };
-}
-
-async function sendConfirmationWhatsapp(id, options = {}) {
-  if (options.button?.disabled) return;
-  const order = findOperationalOrder(id);
-  if (!order) return;
-  if (!canSendConfirmationWhatsapp(order)) {
-    window.alert("Este pedido no tiene WhatsApp o no esta habilitado para enviar confirmacion.");
-    return;
-  }
-
-  const payload = {
-    ...whatsappOrderPayloadContext(order),
-    to: whatsappPhoneNumber(order.customerPhone),
-    type: order.status === "preparacion" ? "order_contact" : "confirmation",
-    customerName: firstCustomerName(order.customer),
-    orderNumber: confirmationOrderNumber(order)
-  };
-
-  const button = options.button || null;
-  const originalText = button?.textContent || "";
-  if (button) {
-    button.disabled = true;
-    setButtonSaving(button, true, "Enviando...");
-  }
-  try {
-    const response = await fetch("api/whatsapp/send-template", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok || !data.success) {
-      throw new Error(data.error || `El servidor respondio ${response.status}`);
-    }
-    const timestamp = new Date().toISOString();
-    updateOperationalOrder(id, (current) => touchOrder({
-      ...current,
-      ...(order.status === "preparacion"
-        ? {
-            whatsappOrderContactSentAt: timestamp,
-            whatsappOrderContactEngine: data.engine || "",
-            whatsappOrderContactResult: data.result || data,
-            whatsappOrderContactError: ""
-          }
-        : {
-            whatsappConfirmationSentAt: timestamp,
-            whatsappConfirmationEngine: data.engine || "",
-            whatsappConfirmationResult: data.result || data,
-            whatsappConfirmationError: ""
-          })
-    }, timestamp));
-    save();
-    render();
-    window.alert(whatsappSendSuccessMessage(data, payload));
-  } catch (error) {
-    updateOperationalOrder(id, (current) => touchOrder({
-      ...current,
-      ...(order.status === "preparacion"
-        ? { whatsappOrderContactError: error.message }
-        : { whatsappConfirmationError: error.message })
-    }));
-    save();
-    render();
-    window.alert(whatsappNoSendMessage(error));
-  } finally {
-    if (button && document.body.contains(button)) {
-      button.disabled = false;
-  setButtonSaving(button, false, originalText);
-    }
-  }
 }
 
 function renderWhatsappTemplateTool() {
@@ -4859,10 +4789,6 @@ async function sendStandaloneWhatsappTemplate(event) {
   } finally {
     setButtonSaving(whatsappTemplateSubmit, false);
   }
-}
-
-function firstCustomerName(name) {
-  return String(name || "").trim().split(/\s+/)[0] || "Cliente";
 }
 
 function whatsappTemplatePayload(order) {
@@ -9183,10 +9109,6 @@ document.addEventListener("click", async (event) => {
     return sendWhatsappTemplateForOrder(whatsappTemplateButton.dataset.sendWhatsappTemplate, { button: whatsappTemplateButton });
   }
 
-  const confirmationWhatsappButton = event.target.closest("[data-send-confirmation-whatsapp]");
-  if (confirmationWhatsappButton) {
-    return sendConfirmationWhatsapp(confirmationWhatsappButton.dataset.sendConfirmationWhatsapp, { button: confirmationWhatsappButton });
-  }
 });
 
 document.addEventListener("change", (event) => {

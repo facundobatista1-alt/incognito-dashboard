@@ -2510,6 +2510,13 @@ function expandStockItem(item) {
   };
   const normalizedSku = normalize(base.sku);
 
+  if (normalizedSku === "con-dry-aca") {
+    return [
+      { ...base, sku: "Berm-Acad-Nk" },
+      { ...base, sku: "Rem-Nk-Dry" }
+    ];
+  }
+
   if (normalizedSku === "con-tech-nk") {
     return [
       { ...base, sku: "Camp-Tech-Nk" },
@@ -8697,6 +8704,13 @@ function expandPendingProductItem(item = {}) {
 
   if (isClassicShirt3dSku(normalizedSku)) {
     return [{ ...base, sku: "REM-CLAS-DTF" }];
+  }
+
+  if (normalizedSku === "con-dry-aca") {
+    return [
+      { ...base, sku: "Berm-Acad-Nk" },
+      { ...base, sku: "Rem-Nk-Dry" }
+    ];
   }
 
   if (normalizedSku === "con-tech-nk") {

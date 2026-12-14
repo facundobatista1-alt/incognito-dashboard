@@ -24,6 +24,8 @@ test('Bermudas, remeras 3D y Baggy Nike usan su prenda base correcta', () => {
   assert.equal(helpers.stockDirectSkuAlias('Pan-Micr-3d'), 'Pan-Micr-3d');
   assert.equal(helpers.sameStockFamily('Pan-Micr-3d', 'PAN-LIN-3D'), false);
   assert.equal(helpers.sameStockFamily('Pan-Micr-3d', 'PAN-MICR-3D'), false);
+  assert.equal(helpers.sameStockFamily('Berm-Acad-Nk', 'Berm-Tech-Nk'), false);
+  assert.equal(helpers.sameStockFamily('Rem-Nk-Dry', 'Rem-Ad-Dry'), false);
 });
 
 test('El descuento directo reintenta si otra venta modifica la misma variante al mismo tiempo', async () => {
@@ -151,6 +153,13 @@ test('Los conjuntos 3D de remera y bermuda descuentan ambas prendas con sus colo
     ]
   );
   assert.deepEqual(
+    Array.from(context.expandStockItem({ sku: 'Con-Dry-Aca', size: 'M', color: 'Negro', quantity: 2 }), item => ({ ...item })),
+    [
+      { sku: 'Berm-Acad-Nk', size: 'M', color: 'Negro', quantity: 2 },
+      { sku: 'Rem-Nk-Dry', size: 'M', color: 'Negro', quantity: 2 }
+    ]
+  );
+  assert.deepEqual(
     Array.from(context.expandStockItem({ sku: 'Con-BerR-3d', size: 'M', color: 'Negro/Gris', quantity: 1 }), item => ({ ...item })),
     [
       { sku: 'REM-CLAS-DTF', size: 'M', color: 'Negro', quantity: 1 },
@@ -191,6 +200,13 @@ test('Los conjuntos 3D de remera y bermuda descuentan ambas prendas con sus colo
     [
       { sku: 'Camp-Tech-Nk', size: 'XL', color: 'Negro', quantity: 1 },
       { sku: 'Berm-Tech-Nk', size: 'XL', color: 'Negro', quantity: 1 }
+    ]
+  );
+  assert.deepEqual(
+    Array.from(pendingContext.expandPendingProductItem({ sku: 'Con-Dry-Aca', size: 'M', color: 'Negro', quantity: 2 }), item => ({ ...item })),
+    [
+      { sku: 'Berm-Acad-Nk', size: 'M', color: 'Negro', quantity: 2 },
+      { sku: 'Rem-Nk-Dry', size: 'M', color: 'Negro', quantity: 2 }
     ]
   );
 });

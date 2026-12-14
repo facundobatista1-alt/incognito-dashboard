@@ -39,6 +39,7 @@ function normalizeTalle(value = '') {
 function sameStockFamily(requestedSku = '', stockSku = '') {
   const requested = compactSku(requestedSku);
   const stored = compactSku(stockSku);
+  if (requested === 'bermacadnk' || requested === 'remnkdry') return false;
   if (requested.length < 5 || stored.length < 5) return false;
   // Igual que Ventas: los pantalones 3D son modelos distintos (Linea,
   // Microfibra, Baggy) y no se matchean por prefijo/sufijo.
@@ -66,6 +67,7 @@ function expandComponents(sku = '') {
   // Las Dri-FIT (Rem-Dfnk-3d, Rem-Dfad-3d) siguen yendo a la Dry Fit 3D.
   if (key.startsWith('rem-') && key.endsWith('-3d') && !key.startsWith('rem-df')) return ['Rem-Clas-Dtf'];
   if (key === 'con-tech-nk') return ['Camp-Tech-Nk', 'Berm-Tech-Nk'];
+  if (key === 'con-dry-aca') return ['Berm-Acad-Nk', 'Rem-Nk-Dry'];
   if (key === 'con-sst-ad') return ['Camp-Sst-Ad', 'Pan-Sst-Ad'];
   if (key === 'con-camp-3d') return ['Camp-Clas-3D', 'Pan-Bag-Dtf'];
   if (key.startsWith('con-') && key.endsWith('-dtf')) return ['Buz-Cang-Dtf', 'Pan-Bag-Dtf'];

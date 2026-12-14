@@ -153,6 +153,21 @@ test('Con-Tech-Nk: campera + bermuda Tech (no el pantalon)', () => {
   assert.strictEqual(lineFor(result, 'Con-Tech-Nk').target, 2);
 });
 
+test('Con-Dry-Aca usa la bermuda Academy y la remera Dry exactas', () => {
+  const stock = [
+    { id: 'ba', sku: 'BERM-ACAD-NK', talle: 'M', color: 'Negro', stock: 4 },
+    { id: 'rd', sku: 'REM-NK-DRY', talle: 'M', color: 'Negro', stock: 2 },
+    { id: 'bt', sku: 'BERM-TECH-NK', talle: 'M', color: 'Negro', stock: 8 },
+    { id: 'ad', sku: 'REM-AD-DRY', talle: 'M', color: 'Negro', stock: 9 }
+  ];
+  const match = resolveComponents(stock, 'Con-Dry-Aca', 'M', 'Negro');
+  assert.deepStrictEqual(match.components.map(c => c.prenda.id), ['ba', 'rd']);
+  const result = reconcile({ prendas: stock, tnVariants: [variant('Con-Dry-Aca', 'M', 'Negro', 5)] });
+  assert.strictEqual(lineFor(result, 'Con-Dry-Aca').target, 2);
+  assert.ok(resolveComponents(stock.slice(1), 'Con-Dry-Aca', 'M', 'Negro').error);
+  assert.ok(resolveComponents(stock.filter(p => p.id !== 'rd'), 'Con-Dry-Aca', 'M', 'Negro').error);
+});
+
 test('Con-BerR-3d: remera clasica + bermuda, color A/B, manda la bermuda', () => {
   const stock = [
     { id: 'rn', sku: 'REM-CLAS-DTF', modelo: 'Clásica', talle: 'L', color: 'Negro', stock: 0 },

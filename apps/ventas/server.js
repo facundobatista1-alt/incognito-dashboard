@@ -2837,6 +2837,7 @@ function stockDirectSkuAlias(value = '') {
 function sameStockFamily(requestedSku = '', stockSku = '') {
   const requested = compactStockSku(requestedSku);
   const stored = compactStockSku(stockSku);
+  if (requested === 'bermacadnk' || requested === 'remnkdry') return false;
   if (requested.length < 5 || stored.length < 5) return false;
   // Los pantalones 3D representan prendas distintas (Linea, Microfibra,
   // Baggy, etc.). Una coincidencia por prefijo/sufijo podria descontar otro

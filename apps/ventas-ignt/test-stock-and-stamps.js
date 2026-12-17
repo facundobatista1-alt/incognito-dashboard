@@ -8,6 +8,37 @@ const vm = require('node:vm');
 const appServer = require('./server');
 const { findStockPrendaDirect, patchStockQuantityAtomically } = appServer.__ventasRowStorageTestHelpers;
 
+test('Despachar en IGNT actualiza solo pedidos Flux seleccionados y deja los rechazados en Rotulado', async () => {
+  const source = fs.readFileSync(path.join(__dirname, 'public/app.js'), 'utf8');
+  const makeOrder = (id, shippingCompany) => ({ id, shippingCompany, storeOrderId: id, status: 'rotulado' });
+  const requests = [];
+  const alerts = [];
+  let saved;
+  const context = vm.createContext({
+    orders: [makeOrder('1', 'Flux'), makeOrder('2', 'Flux'), makeOrder('3', 'Andreani'), makeOrder('4', 'Flux')],
+    exchanges: [],
+    bulkLabelList: { querySelectorAll: selector => selector.includes('checked') ? ['1', '2', '3'].map(value => ({ value })) : [] },
+    bulkLabelDialog: { close() {} },
+    window: { alert: message => alerts.push(message) },
+    normalize: value => String(value || '').toLowerCase(),
+    orderLabel: order => order.id,
+    trackingLinkForOrder: () => '',
+    touchOrder: order => order, saveLocalOnly() {}, render() {},
+    refreshRemoteState: async () => {},
+    saveAppStatePatchNow: async patch => { saved = patch; },
+    fetch: async (url, request) => {
+      requests.push([url, JSON.parse(request.body)]);
+      return { json: async () => ({ results: [{ orderId: '1', success: true }, { orderId: '2', success: false, error: 'Rechazado' }] }) };
+    }
+  });
+  vm.runInContext(source.slice(source.indexOf('async function dispatchSelectedOrdersInTiendanube('), source.indexOf('function splitStreetAndNumber(')), context);
+  await context.confirmBulkLabelMove();
+  assert.deepEqual(requests.map(([url, body]) => [url, body.orders.map(o => o.orderId)]), [['api/tiendanube/orders/dispatch', ['1', '2']]]);
+  assert.deepEqual(Array.from(context.orders, o => o.status), ['despachado', 'rotulado', 'despachado', 'rotulado']);
+  assert.deepEqual(Array.from(saved.orders, o => o.id), ['1', '3']);
+  assert.match(alerts[0], /2: Rechazado/);
+});
+
 for (const [appName, brand] of [['ventas', 'Bless Store'], ['ventas-ignt', 'IGNT']]) {
 test(`A definir y Preparacion en ${appName} abren WhatsApp manual con la marca correcta`, () => {
   const source = fs.readFileSync(path.join(__dirname, '..', appName, 'public/app.js'), 'utf8');

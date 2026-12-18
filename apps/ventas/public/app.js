@@ -9376,6 +9376,53 @@ downloadBackupHistory.addEventListener("click", (event) => {
 if (downloadFullStateBackup) {
   downloadFullStateBackup.addEventListener("click", downloadFullAppBackup);
 }
+document.querySelector("#removeHistoricOrders")?.addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  if (button.disabled || !remoteStateReady) return;
+  const input = window.prompt("Números internos de pedidos a quitar del histórico, separados por comas o espacios:");
+  if (!input?.trim()) return;
+  const numbers = [...new Set(input.trim().split(/[\s,;]+/))];
+  if (numbers.some((number) => !/^\d+$/.test(number))) {
+    window.alert("Ingresá solo números internos de pedido.");
+    return;
+  }
+  const counts = new Map(numbers.map((number) => [number, 0]));
+  for (const row of backupRows) {
+    const number = String(row.internalOrderNumber ?? "").trim();
+    if (counts.has(number)) counts.set(number, counts.get(number) + 1);
+  }
+  const found = numbers.filter((number) => counts.get(number) > 0);
+  const summary = numbers.map((number) => `#${number}: ${counts.get(number)} fila(s)`).join("\n");
+  if (!found.length) {
+    window.alert(`No hay filas de estos pedidos en el histórico.\n\n${summary}`);
+    return;
+  }
+  if (!window.confirm(`¿Quitar estas filas del histórico? No se cambian los pedidos ni el stock.\n\n${summary}`)) return;
+  button.disabled = true;
+  setButtonSaving(button, true, "Quitando...");
+  try {
+    const response = await fetch("api/app-state", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ state: { removedBackupInternalNumbers: found } })
+    });
+    const data = await response.json();
+    if (!response.ok || data.saved !== true) throw new Error(`HTTP ${response.status}`);
+    const removed = new Set(found);
+    removedBackupInternalNumbers = [...new Set([...removedBackupInternalNumbers, ...found])];
+    backupRows = backupRows.filter((row) => !removed.has(String(row.internalOrderNumber ?? "").trim()));
+    safeLocalSet("sales-backup", JSON.stringify(backupRows));
+    safeLocalSet("sales-removed-backup-internals", JSON.stringify(removedBackupInternalNumbers));
+    renderBackup();
+    window.alert(`Filas quitadas del histórico.\n\n${summary}`);
+  } catch (error) {
+    window.alert(`No pude confirmar la eliminación del histórico: ${error.message}`);
+  } finally {
+    setButtonSaving(button, false, "Quitar del histórico");
+    button.disabled = false;
+  }
+});
+
 if (uploadSharePointHistory) {
   uploadSharePointHistory.addEventListener("click", async () => {
     if (uploadSharePointHistory.disabled) return;

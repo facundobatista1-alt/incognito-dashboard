@@ -24,6 +24,35 @@ test('El historico completa solo costos faltantes de los SKU indicados y con pre
   assert.equal(fill([rows[0]], { 'PAN-SSTB-AD': 15000, 'Pan-SstB-Ad': 14000 })[0].purchasePrice, '0');
 });
 
+test('Quitar del historico envia solo los numeros internos encontrados y deja intactas las otras filas', async () => {
+  const source = fs.readFileSync(path.join(__dirname, 'public', 'app.js'), 'utf8');
+  const handler = source.slice(source.indexOf('document.querySelector("#removeHistoricOrders")'), source.indexOf('if (uploadSharePointHistory)'));
+  let click;
+  const payloads = [];
+  const rows = [
+    { internalOrderNumber: 9924 }, { internalOrderNumber: '9924' },
+    { internalOrderNumber: '9092' }, { internalOrderNumber: '9999', tnNumber: '9924' }
+  ];
+  const button = { disabled: false };
+  const context = {
+    document: { querySelector: () => ({ addEventListener: (_event, cb) => { click = cb; } }) },
+    window: { prompt: () => '9924, 9092, 9924, 0000', confirm: () => false, alert() {} },
+    remoteStateReady: true, backupRows: rows, removedBackupInternalNumbers: [],
+    setButtonSaving() {}, safeLocalSet() {}, renderBackup() {},
+    fetch: async (_url, request) => {
+      payloads.push(JSON.parse(request.body));
+      return { ok: true, json: async () => ({ saved: true }) };
+    }
+  };
+  vm.runInNewContext(handler, context);
+  await click({ currentTarget: button });
+  assert.equal(payloads.length, 0);
+  context.window.confirm = () => true;
+  await click({ currentTarget: button });
+  assert.deepEqual(payloads, [{ state: { removedBackupInternalNumbers: ['9924', '9092'] } }]);
+  assert.deepEqual(Array.from(context.backupRows), [rows[3]]);
+});
+
 test('Bermudas, remeras 3D y Baggy Nike usan su prenda base correcta', () => {
   const helpers = require('./server').__ventasRowStorageTestHelpers;
   assert.equal(helpers.stockDirectSkuAlias('BER-CLAS-3D'), 'BER-CLAS-DTF');

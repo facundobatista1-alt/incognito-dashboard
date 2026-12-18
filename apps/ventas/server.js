@@ -3871,6 +3871,8 @@ function buildFullAppBackupBuffer(state = {}) {
   return Buffer.from(JSON.stringify(payload, null, 2), 'utf8');
 }
 
+const fillMissingHistoricSkuCosts = require('./public/historic-sku-costs');
+
 async function updateSharePointBackupHistory() {
   // El tablero productivo usa almacenamiento por filas. Leer siempre la fuente
   // activa evita que el Excel y el backup completo queden congelados en el JSON
@@ -3882,10 +3884,10 @@ async function updateSharePointBackupHistory() {
     if (VENTAS_ROW_STORAGE_ENABLED) await saveAppStateRowStorage(state);
     else await persistAppState(state);
   }
-  const rows = prorateBackupShippingRows(syncBackupRowsWithOrders(
+  const rows = prorateBackupShippingRows(fillMissingHistoricSkuCosts(syncBackupRowsWithOrders(
     Array.isArray(state.backupRows) ? state.backupRows : [],
     Array.isArray(state.orders) ? state.orders : []
-  ));
+  ), state.skuPrices));
   const item = await uploadSharePointFile(
     SHAREPOINT_BACKUP_PATH,
     buildBackupExcelBuffer(rows),

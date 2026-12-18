@@ -6154,7 +6154,7 @@ function todaysBackupRows() {
 }
 
 function historicBackupRows() {
-  return prorateBackupShippingRows(syncBackupRowsWithOrders(backupRows));
+  return prorateBackupShippingRows(fillMissingHistoricSkuCosts(syncBackupRowsWithOrders(backupRows), skuPrices));
 }
 
 function cancelledBackupRows() {

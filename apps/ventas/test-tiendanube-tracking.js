@@ -7,6 +7,23 @@ const vm = require('node:vm');
 const { EventEmitter } = require('node:events');
 const path = require('node:path');
 
+test('El historico completa solo costos faltantes de los SKU indicados y con precio exacto', () => {
+  const fill = require('./public/historic-sku-costs');
+  const rows = [
+    { sku: ' Pan-SstB-Ad ', purchasePrice: '0', salePrice: 26000 },
+    { sku: 'Pan-SstB-Ad', purchasePrice: 14000 },
+    { sku: 'Over-Lib-Dtf', purchasePrice: '' },
+    { sku: 'Over-Lib-Dtf', purchasePrice: 0 },
+    { sku: 'Pan-Lin-3D', purchasePrice: 0 },
+    { sku: 'Pan-Other', purchasePrice: 0 }
+  ];
+  const result = fill(rows, { 'PAN-SSTB-AD': 15000, 'OVER-LIB-DTF': 8000, 'Pan-Other': 9999 });
+  assert.deepEqual(result.map(row => row.purchasePrice), [15000, 14000, 8000, 8000, 0, 0]);
+  assert.equal(rows[0].purchasePrice, '0');
+  assert.equal(result[0].salePrice, 26000);
+  assert.equal(fill([rows[0]], { 'PAN-SSTB-AD': 15000, 'Pan-SstB-Ad': 14000 })[0].purchasePrice, '0');
+});
+
 test('Bermudas, remeras 3D y Baggy Nike usan su prenda base correcta', () => {
   const helpers = require('./server').__ventasRowStorageTestHelpers;
   assert.equal(helpers.stockDirectSkuAlias('BER-CLAS-3D'), 'BER-CLAS-DTF');

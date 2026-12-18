@@ -9376,14 +9376,34 @@ downloadBackupHistory.addEventListener("click", (event) => {
 if (downloadFullStateBackup) {
   downloadFullStateBackup.addEventListener("click", downloadFullAppBackup);
 }
-document.querySelector("#removeHistoricOrders")?.addEventListener("click", async (event) => {
-  const button = event.currentTarget;
-  if (button.disabled || !remoteStateReady) return;
-  const input = window.prompt("Números internos de pedidos a quitar del histórico, separados por comas o espacios:");
-  if (!input?.trim()) return;
-  const numbers = [...new Set(input.trim().split(/[\s,;]+/))];
+const removeHistoricDialog = document.querySelector("#removeHistoricDialog");
+const removeHistoricInput = document.querySelector("#removeHistoricInput");
+const removeHistoricSummary = document.querySelector("#removeHistoricSummary");
+const confirmRemoveHistoric = document.querySelector("#confirmRemoveHistoric");
+let approvedHistoricNumbers = "";
+
+function resetHistoricRemovalPreview() {
+  approvedHistoricNumbers = "";
+  removeHistoricSummary.textContent = "";
+  confirmRemoveHistoric.textContent = "Revisar filas";
+}
+
+document.querySelector("#removeHistoricOrders")?.addEventListener("click", () => {
+  if (!remoteStateReady) return;
+  removeHistoricInput.value = "";
+  resetHistoricRemovalPreview();
+  removeHistoricDialog.showModal();
+});
+removeHistoricInput?.addEventListener("input", resetHistoricRemovalPreview);
+document.querySelector("#closeRemoveHistoric")?.addEventListener("click", () => removeHistoricDialog.close());
+document.querySelector("#removeHistoricForm")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = confirmRemoveHistoric;
+  const input = removeHistoricInput.value.trim();
+  if (!input || button.disabled || !remoteStateReady) return;
+  const numbers = [...new Set(input.split(/[\s,;]+/))];
   if (numbers.some((number) => !/^\d+$/.test(number))) {
-    window.alert("Ingresá solo números internos de pedido.");
+    removeHistoricSummary.textContent = "Ingresá solo números internos de pedido.";
     return;
   }
   const counts = new Map(numbers.map((number) => [number, 0]));
@@ -9394,11 +9414,17 @@ document.querySelector("#removeHistoricOrders")?.addEventListener("click", async
   const found = numbers.filter((number) => counts.get(number) > 0);
   const summary = numbers.map((number) => `#${number}: ${counts.get(number)} fila(s)`).join("\n");
   if (!found.length) {
-    window.alert(`No hay filas de estos pedidos en el histórico.\n\n${summary}`);
+    removeHistoricSummary.textContent = `No hay filas de estos pedidos en el histórico.\n\n${summary}`;
     return;
   }
-  if (!window.confirm(`¿Quitar estas filas del histórico? No se cambian los pedidos ni el stock.\n\n${summary}`)) return;
+  if (approvedHistoricNumbers !== summary) {
+    approvedHistoricNumbers = summary;
+    removeHistoricSummary.textContent = summary;
+    button.textContent = "Confirmar eliminación";
+    return;
+  }
   button.disabled = true;
+  removeHistoricInput.disabled = true;
   setButtonSaving(button, true, "Quitando...");
   try {
     const response = await fetch("api/app-state", {
@@ -9414,11 +9440,13 @@ document.querySelector("#removeHistoricOrders")?.addEventListener("click", async
     safeLocalSet("sales-backup", JSON.stringify(backupRows));
     safeLocalSet("sales-removed-backup-internals", JSON.stringify(removedBackupInternalNumbers));
     renderBackup();
-    window.alert(`Filas quitadas del histórico.\n\n${summary}`);
+    resetHistoricRemovalPreview();
+    removeHistoricSummary.textContent = `Filas quitadas del histórico.\n\n${summary}`;
   } catch (error) {
-    window.alert(`No pude confirmar la eliminación del histórico: ${error.message}`);
+    removeHistoricSummary.textContent = `No pude confirmar la eliminación del histórico: ${error.message}`;
   } finally {
-    setButtonSaving(button, false, "Quitar del histórico");
+    setButtonSaving(button, false, approvedHistoricNumbers ? "Confirmar eliminación" : "Revisar filas");
+    removeHistoricInput.disabled = false;
     button.disabled = false;
   }
 });

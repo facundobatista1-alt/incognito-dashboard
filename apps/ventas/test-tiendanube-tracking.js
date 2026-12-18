@@ -26,17 +26,22 @@ test('El historico completa solo costos faltantes de los SKU indicados y con pre
 
 test('Quitar del historico envia solo los numeros internos encontrados y deja intactas las otras filas', async () => {
   const source = fs.readFileSync(path.join(__dirname, 'public', 'app.js'), 'utf8');
-  const handler = source.slice(source.indexOf('document.querySelector("#removeHistoricOrders")'), source.indexOf('if (uploadSharePointHistory)'));
-  let click;
+  const handler = source.slice(source.indexOf('const removeHistoricDialog ='), source.indexOf('if (uploadSharePointHistory)'));
+  let submit;
   const payloads = [];
   const rows = [
     { internalOrderNumber: 9924 }, { internalOrderNumber: '9924' },
     { internalOrderNumber: '9092' }, { internalOrderNumber: '9999', tnNumber: '9924' }
   ];
   const button = { disabled: false };
+  const elements = {
+    '#removeHistoricForm': { addEventListener: (_event, cb) => { submit = cb; } },
+    '#removeHistoricInput': { value: '9924, 9092, 9924, 0000', addEventListener() {} },
+    '#removeHistoricSummary': {},
+    '#confirmRemoveHistoric': button
+  };
   const context = {
-    document: { querySelector: () => ({ addEventListener: (_event, cb) => { click = cb; } }) },
-    window: { prompt: () => '9924, 9092, 9924, 0000', confirm: () => false, alert() {} },
+    document: { querySelector: (selector) => elements[selector] },
     remoteStateReady: true, backupRows: rows, removedBackupInternalNumbers: [],
     setButtonSaving() {}, safeLocalSet() {}, renderBackup() {},
     fetch: async (_url, request) => {
@@ -45,10 +50,10 @@ test('Quitar del historico envia solo los numeros internos encontrados y deja in
     }
   };
   vm.runInNewContext(handler, context);
-  await click({ currentTarget: button });
+  await submit({ preventDefault() {} });
   assert.equal(payloads.length, 0);
-  context.window.confirm = () => true;
-  await click({ currentTarget: button });
+  assert.match(elements['#removeHistoricSummary'].textContent, /#9924: 2 fila/);
+  await submit({ preventDefault() {} });
   assert.deepEqual(payloads, [{ state: { removedBackupInternalNumbers: ['9924', '9092'] } }]);
   assert.deepEqual(Array.from(context.backupRows), [rows[3]]);
 });

@@ -304,6 +304,18 @@
       </dialog>
 
       <section class="view" id="view-backup">
+        <dialog class="dialog" id="removeHistoricDialog" aria-labelledby="removeHistoricTitle">
+          <form id="removeHistoricForm">
+            <h2 id="removeHistoricTitle">Quitar del histórico</h2>
+            <label for="removeHistoricInput">Números internos de pedido</label>
+            <textarea id="removeHistoricInput" rows="3" required></textarea>
+            <div id="removeHistoricSummary" role="status" style="white-space: pre-line"></div>
+            <div class="backup-actions">
+              <button type="button" class="button" id="closeRemoveHistoric">Cerrar</button>
+              <button type="submit" class="button primary" id="confirmRemoveHistoric">Revisar filas</button>
+            </div>
+          </form>
+        </dialog>
         <div class="backup-panel">
           <div>
             <h2 id="backupTitle">Pedidos aprobados hoy</h2>
@@ -951,6 +963,6 @@
     </dialog>
 
     <script src="historic-sku-costs.js"></script>
-    <script src="app.js?v=historic-order-removal-01"></script>
+    <script src="app.js?v=historic-order-removal-02"></script>
   </body>
 </html>

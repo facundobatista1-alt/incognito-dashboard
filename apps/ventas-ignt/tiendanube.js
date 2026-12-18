@@ -806,47 +806,40 @@ function isCashOnDeliveryShipping(shippingCompany) {
  * Como la estructura puede variar por versión de API, usamos heurísticas
  * sobre los nombres de los valores.
  */
-function extractVariantFields(firstProduct) {
+function extractVariantFields(firstProduct, productDetails) {
   let color = '';
   let size  = '';
 
   const variant    = firstProduct.variant || {};
-  const varValues  = variant.values || [];
-  const attributes = (variant.product?.attributes) || (firstProduct.product?.attributes) || [];
-  const assignVariantValue = (value) => {
-    const val = String(value || '').trim();
-    if (!val) return;
-    if (looksLikeSize(val)) {
-      if (!size) size = val;
-      return;
-    }
-    if (!color) color = val;
-  };
-
-  // Si hay atributos con nombre, los usamos para asignar por tipo
-  if (attributes.length > 0 && varValues.length > 0) {
-    attributes.forEach((attr, i) => {
-      const attrName = normalize(attr.es || attr.en || '');
-      const val      = varValues[i]?.es || varValues[i]?.en || '';
-
-      if (looksLikeSize(val)) {
-        size = val;
-      } else if (attrName.includes('color')) {
-        color = val;
-      } else if (['talle', 'talla', 'size', 'talles'].some(k => attrName.includes(k))) {
-        assignVariantValue(val);
-      } else {
-        assignVariantValue(val);
-      }
+  const variantId = firstNonEmpty(firstProduct.variant_id, firstProduct.product_variant_id, variant.id);
+  const catalogVariant = variantId && productDetails?.variants?.find((item) => String(item.id) === String(variantId));
+  const attributes = variant.product?.attributes || firstProduct.product?.attributes || productDetails?.attributes || [];
+  const readValues = (values) => {
+    const result = { size: '', color: '' };
+    if (!Array.isArray(values)) return result;
+    const unknown = [];
+    values.forEach((raw, index) => {
+      const value = firstText(raw?.value ?? raw).trim();
+      if (!value) return;
+      const attribute = normalize(firstText(raw?.name ?? attributes[index]));
+      if (/talle|talla|size|tamanho/.test(attribute)) result.size ||= value;
+      else if (/color|cor\b/.test(attribute)) result.color ||= value;
+      else if (!attribute) unknown.push(value);
     });
-  } else {
-    // Sin metadatos de atributos: asignamos por heurística de valores
-    varValues.forEach((v) => assignVariantValue(v.es || v.en || ''));
+    const possibleSizes = unknown.filter(looksLikeSize);
+    if (!result.size && possibleSizes.length === 1) result.size = possibleSizes[0];
+    if (!result.color) result.color = unknown.find((value) => !looksLikeSize(value)) || '';
+    return result;
+  };
+  for (const values of [firstProduct.variant_values, variant.values, [firstProduct.option1, firstProduct.option2, firstProduct.option3]]) {
+    const fields = readValues(values);
+    size ||= fields.size;
+    color ||= fields.color;
   }
-
-  // Fallback: leer directamente de firstProduct si la API los pone ahí
-  if (!color) color = firstProduct.color || '';
-  if (!size)  size  = firstProduct.size  || '';
+  const parsed = extractVariantFromName(firstProduct.name);
+  const catalog = readValues(catalogVariant?.values);
+  size ||= firstText(firstProduct.size).trim() || parsed.size || catalog.size;
+  color ||= firstText(firstProduct.color).trim() || parsed.color || catalog.color;
 
   return { color, size };
 }
@@ -855,7 +848,7 @@ function looksLikeSize(value) {
   const normalized = normalize(value)
     .replace(/\./g, '')
     .replace(/\s+/g, ' ');
-  return [
+  return /^\d{2}$/.test(normalized) || [
     'xs',
     's',
     'm',
@@ -920,14 +913,13 @@ function productImageFromApi(product, productDetails) {
 }
 
 function normalizeProductItem(product, productDetails = null) {
-  const variant = extractVariantFields(product);
-  const parsed = extractVariantFromName(product.name || '');
+  const variant = extractVariantFields(product, productDetails);
   return {
     sourceItemId: firstNonEmpty(product.id, product.line_item_id, product.product_variant_id, product.variant_id, product.product_id),
     sku: String(product.sku || product.product_id || ''),
     name: cleanProductName(product.name || ''),
-    color: variant.color || parsed.color,
-    size: variant.size || parsed.size,
+    color: variant.color,
+    size: variant.size,
     purchasePrice: 0,
     salePrice: Number(product.price || 0),
     quantity: Number(product.quantity || 1),

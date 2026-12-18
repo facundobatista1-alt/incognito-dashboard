@@ -1473,11 +1473,32 @@ function isBackedUpStoreOrder(storeOrderNumber) {
 function shouldIgnoreStoreOrderForImport(storeOrderNumber) {
   const number = String(storeOrderNumber || "").trim();
   if (!number) return false;
+  const needsSize = orders.some(order => String(order.storeOrderNumber || "").trim() === number &&
+    order.status === "preparacion" && orderItems(order).some(item => !String(item.size || "").trim()));
   return !recoveredStoreOrders.includes(number) && (
     isDismissedStoreOrder(number) ||
-    isBackedUpStoreOrder(number) ||
+    (isBackedUpStoreOrder(number) && !needsSize) ||
     isCancelledBackupStoreOrder(number)
   );
+}
+
+function recoverImportedSizes(order, imported) {
+  const importedItems = orderItems(imported);
+  let changed = false;
+  const items = orderItems(order).map(item => {
+    if (String(item.size || "").trim()) return item;
+    const sourceId = String(item.sourceItemId || "");
+    const candidates = importedItems.filter(candidate =>
+      normalize(candidate.sku) === normalize(item.sku) &&
+      (!sourceId || sourceId === String(candidate.sourceItemId || "")) &&
+      (!item.color || normalize(item.color) === normalize(candidate.color))
+    );
+    const sizes = new Set(candidates.map(candidate => String(candidate.size || "").trim()));
+    if (sizes.size !== 1 || sizes.has("")) return item;
+    changed = true;
+    return { ...item, size: [...sizes][0] };
+  });
+  return changed ? touchOrder({ ...order, items, size: items[0]?.size || order.size }) : order;
 }
 
 // ── Importar desde Tiendanube (backend) con fallback a demo ───────────────────
@@ -1539,8 +1560,10 @@ async function importStoreOrders() {
     if (!imported) return existing;
 
     if (existing.status !== "definir") {
+      const corrected = existing.status === "preparacion" ? recoverImportedSizes(existing, imported) : existing;
+      if (corrected !== existing) updatedExistingOrders.push(corrected);
       return {
-        ...existing,
+        ...corrected,
         storeOrderId: imported.storeOrderId || existing.storeOrderId,
         customerPhone: imported.customerPhone || existing.customerPhone,
         customerEmail: imported.customerEmail || existing.customerEmail,
@@ -1594,7 +1617,15 @@ async function importStoreOrders() {
       notes: existing.internalNotes ?? existing.notes ?? ""
     };
 
-    if (imported.status !== "preparacion") return refreshed;
+    if (imported.status !== "preparacion") {
+      const corrected = recoverImportedSizes(existing, imported);
+      if (corrected !== existing) {
+        const updated = { ...refreshed, items: corrected.items, size: corrected.size, updatedAt: corrected.updatedAt };
+        updatedExistingOrders.push(updated);
+        return updated;
+      }
+      return refreshed;
+    }
 
     const prepared = prepareImportedOrder({
       ...refreshed,
@@ -1632,7 +1663,7 @@ async function importStoreOrders() {
 
   if (fromBackend) {
     showImportNotice(
-      "✓ " + newOrders.length + " pedido(s) importado(s) de Tiendanube.",
+      "✓ " + newOrders.length + " pedido(s) importado(s), " + updatedExistingOrders.length + " actualizado(s).",
       "ok"
     );
   }

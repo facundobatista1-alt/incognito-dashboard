@@ -8,6 +8,43 @@ const vm = require('node:vm');
 const appServer = require('./server');
 const { findStockPrendaDirect, patchStockQuantityAtomically } = appServer.__ventasRowStorageTestHelpers;
 
+test('IGNT reads order variant values and falls back to the exact catalog variant', () => {
+  const tn = require('./tiendanube');
+  const product = { id: 30, product_id: 99, variant_id: 12, sku: 'Jog-Sastrero', name: 'Jogger', price: 5000 };
+  const details = { 99: {
+    attributes: [{ es: 'Color' }, { es: 'Talle' }],
+    variants: [{ id: 11, values: [{ es: 'Azul' }, { es: '46' }] }, { id: 12, values: [{ es: 'Negro' }, { es: '42' }] }]
+  } };
+  const item = (extra, catalog = details) => tn.normalizeOrder({ id: 123, products: [{ ...product, ...extra }] }, undefined, catalog).items[0];
+  assert.equal(item({ variant_values: ['Negro', '40'] }).size, '40');
+  assert.equal(item({ variant_values: [{ es: 'Negro' }, { es: 'S/M' }] }).size, 'S/M');
+  assert.equal(item({}).size, '42');
+  assert.equal(item({ variant_id: 555 }).size, '');
+  assert.equal(item({ name: 'Jogger (Negro, 38)' }, {}).size, '38');
+  assert.equal(item({ option1: 'Negro', option2: 'XL' }, {}).size, 'XL');
+});
+
+test('Reimport fills only unambiguous missing sizes without replacing order items', () => {
+  const source = fs.readFileSync(path.join(__dirname, 'public/app.js'), 'utf8');
+  const context = vm.createContext({
+    normalize: v => String(v || '').toLowerCase(),
+    touchOrder: o => ({ ...o, updatedAt: 'updated' }),
+    orderItems: o => o.items
+  });
+  vm.runInContext(source.slice(source.indexOf('function recoverImportedSizes('), source.indexOf('async function importStoreOrders(')), context);
+  const order = { status: 'preparacion', items: [
+    { sourceItemId: '1', sku: 'Jog', size: '', color: 'Negro', picked: true },
+    { sourceItemId: '2', sku: 'Jog', size: 'L', color: 'Negro' }
+  ] };
+  const imported = { items: [{ ...order.items[1], size: 'XL' }, { ...order.items[0], size: '42' }] };
+  const updated = context.recoverImportedSizes(order, imported);
+  assert.equal(updated.status, 'preparacion');
+  assert.equal(updated.items[0].size, '42');
+  assert.equal(updated.items[0].picked, true);
+  assert.equal(updated.items[1].size, 'L');
+  assert.equal(context.recoverImportedSizes(order, { items: [...imported.items, { ...order.items[0], size: '44' }] }), order);
+});
+
 test('Despachar en IGNT actualiza solo pedidos Flux seleccionados y deja los rechazados en Rotulado', async () => {
   const source = fs.readFileSync(path.join(__dirname, 'public/app.js'), 'utf8');
   const makeOrder = (id, shippingCompany) => ({ id, shippingCompany, storeOrderId: id, status: 'rotulado' });

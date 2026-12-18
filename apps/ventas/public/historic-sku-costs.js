@@ -5,6 +5,11 @@
     "con-ami-dtf", "over-baleg-dtf", "con-bmwp-dtf", "over-nk-03-dtf", "morr-lin-nk",
     "over-snak-dtf", "con-buzb-dtf", "cam-sann2-nk", "over-cz-25-dtf", "gorr-bord-nike", "morr-arr-nk"
   ]);
+  // Costs recovered from the same historical line IDs in the October backup.
+  const recoveredCosts = new Map([
+    ["8804:2060167330:1:pan-micr-ad", 11000],
+    ["8780:2058985742:1:rem-am-03-01-dtf", 7000]
+  ]);
   const key = value => String(value || "").trim().toLowerCase();
 
   function fillMissingHistoricSkuCosts(rows, skuPrices) {
@@ -17,7 +22,8 @@
     }
     return rows.map((row) => {
       if (Number(row.purchasePrice ?? 0) !== 0) return row;
-      const purchasePrice = prices.get(key(row.sku));
+      const sku = key(row.sku);
+      const purchasePrice = recoveredCosts.get(`${key(row.internalOrderNumber)}:${key(row.id)}:${sku}`) ?? prices.get(sku);
       return purchasePrice ? { ...row, purchasePrice } : row;
     });
   }

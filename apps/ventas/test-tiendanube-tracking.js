@@ -24,6 +24,15 @@ test('El historico completa solo costos faltantes de los SKU indicados y con pre
   assert.equal(fill([rows[0]], { 'PAN-SSTB-AD': 15000, 'Pan-SstB-Ad': 14000 })[0].purchasePrice, '0');
 });
 
+test('El historico restaura los costos respaldados de 8804 y 8780 solo en sus lineas exactas', () => {
+  const fill = require('./public/historic-sku-costs');
+  const pants = { id: '2060167330:1', internalOrderNumber: '8804', sku: 'Pan-Micr-Ad', purchasePrice: 0 };
+  const shirt = { id: '2058985742:1', internalOrderNumber: 8780, sku: 'Rem-AM-03-01-Dtf', purchasePrice: '' };
+  const result = fill([pants, shirt, { ...pants, id: '2060167330:0' }, { ...shirt, purchasePrice: 8000 }], {});
+  assert.deepEqual(result.map(row => row.purchasePrice), [11000, 7000, 0, 8000]);
+  assert.equal(result[0].sku, pants.sku);
+});
+
 test('Quitar del historico envia solo los numeros internos encontrados y deja intactas las otras filas', async () => {
   const source = fs.readFileSync(path.join(__dirname, 'public', 'app.js'), 'utf8');
   const handler = source.slice(source.indexOf('const removeHistoricDialog ='), source.indexOf('if (uploadSharePointHistory)'));
